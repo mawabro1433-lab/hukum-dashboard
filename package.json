@@ -3,11 +3,11 @@
   "version": "2.0.0",
   "private": true,
   "main": "server.js",
+  {
   "engines": {
-  "node": "22.x"
-}
-},
-"scripts": {
+    "node": "22.x"
+  },
+  "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
