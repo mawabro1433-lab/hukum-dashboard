@@ -1,85 +1,31 @@
 
-# HUKUM DASHBOARD
-## BIG DADDY SYSTEM
+# 👑 HUKUM DASHBOARD
+### BIG DADDY SYSTEM
 
-A web-based dashboard for managing authorized Discord bots, accounts, permissions, voice features, music controls, and activity logs.
-
----
-
-## Features
-
-### Dashboard
-- Account statistics
-- Bot statistics
-- Online and offline status
-- Token usage overview
-- Activity monitoring
-
-### Bot Management
-- Register official Discord bot accounts
-- Start and stop managed bots
-- Hold and activate bots
-- Delete bot records
-- Update bot activity
-
-### Account Management
-- Super Admin
-- Admin
-- Reseller
-- User
-- Account activation and suspension
-- Token allocation
-- Account expiry
-- Role-based permissions
-
-### Token Management
-- Maximum 100 tokens per account
-- Server-side token limit enforcement
-- Admin-controlled allocation
-- Reseller ownership restrictions
-- Secure credential storage
-
-### Voice Management
-- Join and leave authorized voice channels
-- Volume controls
-- Voice status
-- Supported audio processing filters
-
-### Music Management
-- Play supported audio sources
-- Pause and resume
-- Skip and stop
-- Queue management
-- Audio upload
-
-### Announcements
-- Authorized server announcements
-- Preview announcements
-- Controlled repeat count
-- Delay settings
-- Announcement history
-
-### Security
-- Login authentication
-- Role-based access control
-- Server-side permission checks
-- Secure session handling
-- Rate limiting
-- Audit logs
-- Encrypted credential storage
+A dark-themed Discord bot management dashboard built with Node.js, Express, SQLite and Discord.js.
 
 ---
 
-## Requirements
+## ✨ Features
 
-- Node.js 20 or newer
-- PostgreSQL database
-- Discord application and bot
-- Render account or another Node.js hosting provider
+- Secure administrator login
+- Incorrect password error animation
+- Successful login green tick animation
+- Session-based authentication
+- CSRF protection
+- Password hashing with bcrypt
+- Encrypted bot token storage
+- Admin, Reseller and User account roles
+- Account creation and management
+- Feature permissions
+- Bot registration and management
+- Bot start and stop requests
+- Activity logs
+- Dashboard settings
+- Responsive dark dashboard interface
+- SQLite database storage
 
----
-
-## Project Structure
+## 📁 Project Structure
 
 ```text
 hukum-dashboard/
@@ -87,44 +33,58 @@ hukum-dashboard/
 ├── package.json
 ├── server.js
 ├── render.yaml
-├── README.md
 │
-└── public/
-    ├── index.html
-    ├── style.css
-    └── script.js
+├── public/
+│   ├── index.html
+│   ├── style.css
+│   └── script.js
+│
+└── README.md
 ```
 
----
+## 💻 Requirements
 
-## Environment Variables
+- Node.js 20 or newer
+- npm
+- GitHub account
+- Render account (for deployment)
 
-Configure these variables in your hosting provider:
+## 🚀 Run Locally
 
-| Variable | Description |
-|---|---|
-| APP_SECRET | Strong secret used by the application |
-| ADMIN_USER | Initial Super Admin username |
-| ADMIN_PASSWORD | Initial Super Admin password |
-| DATABASE_URL | PostgreSQL connection URL |
-| NODE_ENV | Set to production |
-| PORT | Hosting provider's assigned port |
+### 1. Download the repository
 
-Never publish environment variables, passwords, database credentials, or Discord bot tokens in GitHub.
+```bash
+git clone https://github.com/mawabro1433-lab/hukum-dashboard.git
+```
 
----
+### 2. Open the project
 
-## Local Installation
+```bash
+cd hukum-dashboard
+```
 
-Install dependencies:
+### 3. Install dependencies
 
 ```bash
 npm install
 ```
 
-Configure the environment variables.
+### 4. Configure environment variables
 
-Start the application:
+Create a `.env` file in the project root:
+
+```env
+NODE_ENV=development
+PORT=3000
+APP_SECRET=replace_with_a_random_secret_at_least_32_characters
+ADMIN_USER=admin
+ADMIN_PASSWORD=replace_with_a_strong_password
+DATABASE_URL=./data/hukum.db
+```
+
+Use a unique, strong password. Do not publish `.env` or share your credentials.
+
+### 5. Start the dashboard
 
 ```bash
 npm start
@@ -136,83 +96,148 @@ Open:
 http://localhost:3000
 ```
 
-The actual port depends on the server configuration.
-
----
-
-## Render Deployment
+## 🌐 Deploy on Render
 
 1. Push the project to GitHub.
 2. Open Render.
-3. Create a new Web Service.
-4. Connect the GitHub repository.
-5. Select the Node.js runtime.
-6. Set the build command:
+3. Choose **New → Blueprint**.
+4. Connect your GitHub repository.
+5. Select `hukum-dashboard`.
+6. Review the deployment settings.
+7. Add the required environment variables.
+8. Deploy the service.
+
+### Required environment variables
+
+| Variable | Purpose |
+|---|---|
+| `NODE_ENV` | Production mode |
+| `PORT` | Web server port |
+| `APP_SECRET` | Session and encryption secret |
+| `ADMIN_USER` | Initial administrator username |
+| `ADMIN_PASSWORD` | Initial administrator password |
+| `DATABASE_URL` | SQLite database file path |
+
+For production, use a persistent disk for the SQLite database.
+
+The included Render configuration uses:
+
+```text
+/var/data/hukum.db
+```
+
+Keep the persistent disk mounted at:
+
+```text
+/var/data
+```
+
+Never change `APP_SECRET` after storing encrypted bot tokens unless you have a proper token migration plan.
+
+## ❤️ First Administrator
+
+The initial administrator account is created using:
+
+```env
+ADMIN_USER=admin
+ADMIN_PASSWORD=your_strong_password
+```
+
+Set these values in Render's environment settings before the first deployment.
+
+Do not use the example password in a public deployment.
+
+## 🔐 Security
+
+- Passwords are hashed using bcrypt.
+- Bot tokens are encrypted before database storage.
+- API mutations use CSRF protection.
+- Login sessions use server-side session storage.
+- Helmet adds HTTP security headers.
+- Never expose bot tokens in frontend code.
+- Never commit `.env` files or secrets to GitHub.
+
+If a Discord bot token is accidentally exposed, regenerate it through the Discord Developer Portal.
+
+## ⚙️ Current Integration Status
+
+| Feature | Status |
+|---|---|
+| Login and authentication | Implemented |
+| Dashboard navigation | Implemented |
+| Account management | Implemented |
+| Feature permissions | Implemented |
+| Bot registration | Implemented |
+| Bot start/stop requests | Implemented in backend |
+| Activity logs | Implemented |
+| Settings | Implemented |
+| Voice Control | Not yet integrated |
+| Voice Filters | Not yet integrated |
+| Music Player | Not yet integrated |
+| Announcement playback | Not yet integrated |
+| Live Discord server data | Not yet integrated |
+
+The dashboard interface does not automatically make every displayed feature functional. Voice, music and announcement features require additional Discord bot and voice-service implementation.
+
+## 🩺 Health Check
+
+Render is configured to check:
+
+```text
+/api/health
+```
+
+Make sure this route exists in `server.js` before the static-file middleware:
+
+```javascript
+app.get("/api/health", (req, res) => {
+    res.json({
+        success: true,
+        service: "HUKUM DASHBOARD",
+        status: "online"
+    });
+});
+```
+
+## 🛠️ Troubleshooting
+
+### Dashboard does not start
+
+Run:
 
 ```bash
 npm install
-```
-
-7. Set the start command:
-
-```bash
 npm start
 ```
 
-8. Create a PostgreSQL database.
-9. Add its connection URL as `DATABASE_URL`.
-10. Add `APP_SECRET`, `ADMIN_USER`, and `ADMIN_PASSWORD`.
-11. Deploy the service.
+Check the Render logs for missing environment variables or dependency errors.
 
-Use persistent PostgreSQL storage for application data. Do not rely on temporary local files for permanent account or credential storage.
+### Login does not work
 
----
+Check:
 
-## Discord Setup
+- `ADMIN_USER`
+- `ADMIN_PASSWORD`
+- `APP_SECRET`
+- Render deployment logs
 
-1. Create an application in the Discord Developer Portal.
-2. Create an official Discord bot.
-3. Configure the required bot permissions.
-4. Invite the bot to servers where you have permission to manage it.
-5. Add the bot through the authenticated dashboard.
-6. Keep the bot token private.
+### Database errors
 
-Only official Discord bot accounts are supported. User-account automation and self-bots are not supported.
+Check that the database directory exists and the persistent disk is mounted.
 
----
+### Render health check fails
 
-## Important Security Rules
+Confirm that `/api/health` is registered in `server.js` and returns HTTP 200.
 
-- Never share your Discord bot tokens.
-- Never commit `.env` files.
-- Never store passwords or bot tokens in browser local storage.
-- Enforce permissions on the backend, not only in the frontend.
-- Enforce the 100-token account limit on the server.
-- Restrict resellers to their assigned accounts.
-- Record administrative actions in audit logs.
-- Use HTTPS in production.
-- Rotate compromised credentials immediately.
+### Bot does not connect
+
+Check the bot token and Discord Developer Portal configuration. A saved token does not guarantee that a bot is online.
 
 ---
 
-## Important Implementation Note
-
-The frontend communicates with backend API routes under `/api`.
-
-Every route used by `public/script.js` must exist in `server.js` and enforce authentication, authorization, validation, and rate limits.
-
-Voice filters, audio processing, and music playback also require compatible backend audio-processing and Discord voice dependencies. A frontend control alone does not implement those services.
-
----
-
-## Project Branding
+## 👑 BIG DADDY SYSTEM
 
 **Project:** HUKUM DASHBOARD  
-**Brand:** BIG DADDY SYSTEM  
-**Platform:** Discord Bot Management  
-**Interface:** Web Dashboard  
-**Deployment:** Render
+**Repository:** https://github.com/mawabro1433-lab/hukum-dashboard
 
----
-
-© BIG DADDY SYSTEM
+Built for BIG DADDY SYSTEM.
