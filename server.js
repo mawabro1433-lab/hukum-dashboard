@@ -965,3 +965,10 @@ io.on("connection", socket => {
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`HUKUM DASHBOARD running on port ${PORT}`);
 });
+app.get("/api/health", (req, res) => {
+  res.json({
+    success: true,
+    service: "HUKUM DASHBOARD",
+    status: "online"
+  });
+});
