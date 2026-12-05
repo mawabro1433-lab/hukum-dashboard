@@ -3,34 +3,24 @@ services:
   - type: web
     name: hukum-dashboard
     runtime: node
-    plan: starter
-    region: singapore
-
+    plan: free
     buildCommand: npm install
     startCommand: npm start
-
-    healthCheckPath: /api/health
+    healthCheckPath: /health
+    autoDeploy: true
 
     envVars:
       - key: NODE_ENV
         value: production
 
-      - key: PORT
-        value: "10000"
-
-      - key: APP_SECRET
+      - key: SESSION_SECRET
         generateValue: true
 
-      - key: ADMIN_USER
+      - key: DISCORD_CLIENT_ID
         sync: false
 
-      - key: ADMIN_PASSWORD
+      - key: DISCORD_CLIENT_SECRET
         sync: false
 
-      - key: DATA_DIR
-        value: /var/data
-
-    disk:
-      name: hukum-dashboard-data
-      mountPath: /var/data
-      sizeGB: 1
+      - key: DISCORD_REDIRECT_URI
+        sync: false
