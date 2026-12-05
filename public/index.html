@@ -2,234 +2,473 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HUKUM Dashboard</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#090811;color:#fff;font-family:Arial,sans-serif}
-header{height:75px;padding:0 6%;display:flex;align-items:center;justify-content:space-between;background:#100b1b;border-bottom:1px solid #302044}
-.logo{font-size:25px;font-weight:900;color:#b77aff;letter-spacing:3px}
-main{max-width:1100px;margin:35px auto;padding:15px}
-.card{background:#151020;border:1px solid #382650;border-radius:16px;padding:22px;margin-bottom:20px}
-h2{color:#c69aff;margin-top:0}
-input,select{width:100%;padding:14px;margin:8px 0;background:#0c0913;color:white;border:1px solid #493366;border-radius:9px;outline:none}
-button{padding:12px 18px;background:#853ed0;color:white;border:0;border-radius:8px;font-weight:bold;cursor:pointer;margin:4px}
-button:hover{background:#a45bea}
-.secondary{background:#30213f}
-.danger{background:#9c303f}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
-.stat{background:#20172d;padding:20px;border-radius:12px}
-.stat strong{font-size:28px;color:#c69aff}
-.small{color:#aaa;font-size:13px}
-.item{padding:15px;background:#211831;border-radius:10px;margin:10px 0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.hidden{display:none!important}
-#message{color:#d4a5ff;white-space:pre-wrap}
-.badge{color:#d1a5ff}
-@media(max-width:600px){header{padding:0 15px}main{margin:15px auto}.card{padding:16px}}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090711">
+  <meta name="description" content="HUKUM Premium Bot Management Dashboard">
+  <title>HUKUM | Control Center</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
+
 <body>
-<header>
-<div class="logo">HUKUM</div>
-<div class="small">MULTI BOT PANEL</div>
-</header>
 
-<main>
-<section id="login" class="card">
-<h2>Welcome Back</h2>
-<p class="small">Login to your HUKUM account</p>
-<input id="username" placeholder="Username">
-<input id="password" type="password" placeholder="Password">
-<button onclick="login()">LOGIN</button>
-</section>
+<!-- LOGIN PAGE -->
+<div id="loginPage" class="login-page">
+  <div class="login-background"></div>
 
-<section id="dashboard" class="hidden">
-<div class="card">
-<h2 id="welcome">Dashboard</h2>
-<p class="small" id="accountRole"></p>
-<div class="grid">
-<div class="stat">TOTAL BOTS<br><strong id="botCount">0</strong></div>
-<div class="stat">BOT LIMIT<br><strong id="botLimit">0</strong></div>
-<div class="stat">ACCOUNT<br><strong id="role">USER</strong></div>
-</div>
-<br>
-<button onclick="logout()" class="secondary">LOGOUT</button>
-</div>
-
-<div class="card">
-<h2>Add Discord Bot</h2>
-<p class="small">Add your own Discord application bot token.</p>
-<input id="token" type="password" placeholder="Enter Bot Token">
-<button onclick="addBot()">ADD BOT</button>
-</div>
-
-<div class="card">
-<h2>Your Bots</h2>
-<div id="botList">Loading...</div>
-</div>
-
-<div id="management" class="card hidden">
-<h2>Account Management</h2>
-<input id="newUsername" placeholder="Username">
-<input id="newPassword" type="password" placeholder="Password">
-<select id="newRole">
-<option value="user">User</option>
-<option value="reseller">Reseller</option>
-</select>
-<input id="newBotLimit" type="number" min="0" max="100" placeholder="Bot Token Limit">
-<input id="newResellerLimit" type="number" min="0" max="100" placeholder="Customer Limit">
-<button onclick="createAccount()">CREATE ACCOUNT</button>
-<div id="userList"></div>
-</div>
-<p id="message"></p>
-</section>
-</main>
-
-<script>
-let currentUser=null;
-
-async function api(url,method='GET',body){
- const response=await fetch(url,{
-  method,
-  credentials:'same-origin',
-  headers:{'Content-Type':'application/json'},
-  body:body?JSON.stringify(body):undefined
- });
- const data=await response.json();
- if(!response.ok)throw Error(data.error||'Request failed');
- return data;
-}
-
-function message(text){
- document.getElementById('message').textContent=text;
-}
-
-function safe(value){
- return String(value??'').replace(/[&<>"']/g,c=>({
-  '&':'&amp;','<':'&lt;','>':'&gt;',
-  '"':'&quot;',"'":'&#39;'
- }[c]));
-}
-
-async function login(){
- try{
-  currentUser=await api('/api/login','POST',{
-   username:document.getElementById('username').value,
-   password:document.getElementById('password').value
-  });
-  showDashboard();
- }catch(e){message(e.message)}
-}
-
-function showDashboard(){
- document.getElementById('login').classList.add('hidden');
- document.getElementById('dashboard').classList.remove('hidden');
- document.getElementById('welcome').textContent='WELCOME '+currentUser.username;
- document.getElementById('role').textContent=currentUser.role.toUpperCase();
- document.getElementById('accountRole').textContent=
-  'Account: '+currentUser.role.toUpperCase();
- document.getElementById('management').classList.toggle(
-  'hidden',currentUser.role==='user'
- );
- refresh();
-}
-
-async function refresh(){
- try{
-  const stats=await api('/api/stats');
-  document.getElementById('botCount').textContent=stats.bots;
-  document.getElementById('botLimit').textContent=stats.botLimit;
-
-  const bots=await api('/api/bots');
-
-  document.getElementById('botList').innerHTML=
-   bots.map(b=>`
-    <div class="item">
-     <div>
-      <b>${safe(b.name)}</b>
-      <div class="small">${safe(b.tag)} · ${b.connected?'ONLINE':'OFFLINE'}</div>
-     </div>
-     <button class="danger" onclick="deleteBot(${b.id})">DELETE</button>
+  <div class="login-box">
+    <div class="login-brand">
+      <div class="brand-icon">H</div>
+      <h1>HUKUM<span>.</span></h1>
+      <p>CONTROL CENTER</p>
     </div>
-   `).join('')||'No bots added';
-  
-  if(currentUser.role!=='user'){
-   const users=await api('/api/users');
-   document.getElementById('userList').innerHTML=
-    '<h2>Accounts</h2>'+users.map(u=>`
-     <div class="item">
-      <div>
-       <b>${safe(u.username)}</b>
-       <div class="small">${safe(u.role)} · Bots: ${u.bot_limit} · Customers: ${u.reseller_limit}</div>
+
+    <div class="login-heading">
+      <h2>Welcome Back</h2>
+      <p>Sign in to access your dashboard.</p>
+    </div>
+
+    <form id="loginForm">
+      <div class="form-group">
+        <label>USERNAME</label>
+        <input
+          type="text"
+          id="username"
+          placeholder="Enter your username"
+          autocomplete="username"
+          required
+        >
       </div>
-      <button onclick="toggleAccount(${u.id},${!u.active})">${u.active?'DISABLE':'ENABLE'}</button>
-      <button class="danger" onclick="deleteAccount(${u.id})">DELETE</button>
-     </div>
-    `).join('');
-  }
- }catch(e){message(e.message)}
-}
 
-async function addBot(){
- try{
-  const token=document.getElementById('token').value.trim();
-  if(!token)return message('Enter a bot token');
-  await api('/api/bots','POST',{token});
-  document.getElementById('token').value='';
-  message('Bot added successfully');
-  refresh();
- }catch(e){message(e.message)}
-}
+      <div class="form-group">
+        <label>PASSWORD</label>
+        <input
+          type="password"
+          id="password"
+          placeholder="Enter your password"
+          autocomplete="current-password"
+          required
+        >
+      </div>
 
-async function deleteBot(id){
- if(!confirm('Delete this bot?'))return;
- try{
-  await api('/api/bots/'+id,'DELETE');
-  refresh();
- }catch(e){message(e.message)}
-}
+      <button type="submit" id="loginBtn">
+        SIGN IN <span>→</span>
+      </button>
 
-async function createAccount(){
- try{
-  await api('/api/users','POST',{
-   username:document.getElementById('newUsername').value,
-   password:document.getElementById('newPassword').value,
-   role:document.getElementById('newRole').value,
-   bot_limit:Number(document.getElementById('newBotLimit').value||0),
-   reseller_limit:Number(document.getElementById('newResellerLimit').value||0)
-  });
-  message('Account created successfully');
-  refresh();
- }catch(e){message(e.message)}
-}
+      <p id="loginMessage" class="login-message"></p>
+    </form>
 
-async function toggleAccount(id,active){
- try{
-  await api('/api/users/'+id,'PATCH',{active});
-  refresh();
- }catch(e){message(e.message)}
-}
+    <div class="login-footer">
+      SECURE ACCESS · HUKUM SYSTEM
+    </div>
+  </div>
+</div>
 
-async function deleteAccount(id){
- if(!confirm('Delete this account?'))return;
- try{
-  await api('/api/users/'+id,'DELETE');
-  refresh();
- }catch(e){message(e.message)}
-}
 
-async function logout(){
- try{await api('/api/logout','POST',{})}catch(e){}
- location.reload();
-}
+<!-- MAIN DASHBOARD -->
+<div id="dashboardPage" class="dashboard" hidden>
 
-(async()=>{
- try{
-  currentUser=await api('/api/me');
-  showDashboard();
- }catch(e){}
-})();
-</script>
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+
+    <div class="sidebar-brand">
+      <div class="brand-icon">H</div>
+      <div>
+        <h2>HUKUM<span>.</span></h2>
+        <small>MANAGEMENT SYSTEM</small>
+      </div>
+    </div>
+
+    <div class="sidebar-profile">
+      <div class="profile-avatar">H</div>
+      <div class="profile-info">
+        <strong id="sidebarUsername">Account</strong>
+        <small id="sidebarRole">USER</small>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+
+      <p class="nav-heading">OVERVIEW</p>
+      <button class="nav-btn active" data-page="overview">
+        <span>◈</span> Dashboard
+      </button>
+
+      <p class="nav-heading">BOT MANAGEMENT</p>
+      <button class="nav-btn" data-page="bots">
+        <span>◉</span> My Bots
+      </button>
+      <button class="nav-btn" data-page="tokens">
+        <span>⌘</span> Bot Tokens
+      </button>
+      <button class="nav-btn" data-page="servers">
+        <span>▣</span> Servers
+      </button>
+
+      <p class="nav-heading">CONTROLS</p>
+      <button class="nav-btn" data-page="music">
+        <span>♫</span> Music Control
+      </button>
+      <button class="nav-btn" data-page="announcement">
+        <span>✉</span> Announcement
+      </button>
+
+      <p class="nav-heading admin-menu">ADMINISTRATION</p>
+      <button class="nav-btn admin-menu" data-page="users">
+        <span>♙</span> Users
+      </button>
+      <button class="nav-btn admin-menu" data-page="resellers">
+        <span>♧</span> Resellers
+      </button>
+      <button class="nav-btn admin-menu" data-page="settings">
+        <span>⚙</span> Settings
+      </button>
+
+    </nav>
+
+    <div class="sidebar-bottom">
+      <div class="system-status">
+        <span class="status-dot"></span>
+        SYSTEM ONLINE
+      </div>
+      <button id="logoutBtn" class="logout-btn">
+        ⇥ LOG OUT
+      </button>
+      <small>HUKUM DASHBOARD V1.0</small>
+    </div>
+
+  </aside>
+
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="menuToggle" class="menu-toggle">☰</button>
+        <div>
+          <h1 id="pageTitle">Dashboard</h1>
+          <p>Manage your bots and services</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="online-indicator">
+          <span class="status-dot"></span>
+          ONLINE
+        </div>
+
+        <div class="topbar-user">
+          <div class="profile-avatar">H</div>
+          <span id="topUsername">Account</span>
+        </div>
+      </div>
+    </header>
+
+
+    <!-- DASHBOARD OVERVIEW -->
+    <section id="overview" class="page-section">
+
+      <div class="welcome-banner">
+        <div>
+          <span class="welcome-label">CONTROL CENTER</span>
+          <h2>Welcome to HUKUM.</h2>
+          <p>Your bots. Your control. One dashboard.</p>
+        </div>
+        <div class="welcome-logo">H</div>
+      </div>
+
+      <div class="section-heading">
+        <div>
+          <h2>System Overview</h2>
+          <p>Your account statistics</p>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+
+        <div class="stat-card">
+          <div class="stat-icon">◉</div>
+          <p>Total Bots</p>
+          <h2 id="totalBots">0</h2>
+          <small>Registered bots</small>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon">▣</div>
+          <p>Total Servers</p>
+          <h2 id="totalServers">0</h2>
+          <small>Connected servers</small>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon">♙</div>
+          <p>Total Users</p>
+          <h2 id="totalUsers">0</h2>
+          <small>Managed accounts</small>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-icon">♧</div>
+          <p>Resellers</p>
+          <h2 id="totalResellers">0</h2>
+          <small>Active resellers</small>
+        </div>
+
+      </div>
+
+      <div class="content-grid">
+        <div class="content-card">
+          <h3>Quick Actions</h3>
+          <p>Manage your dashboard quickly.</p>
+
+          <div class="quick-actions">
+            <button data-page="tokens">+ Add Bot Token</button>
+            <button data-page="servers">View Servers</button>
+            <button data-page="music">Music Control</button>
+            <button data-page="announcement">New Announcement</button>
+          </div>
+        </div>
+
+        <div class="content-card">
+          <h3>System Information</h3>
+          <div class="info-row">
+            <span>Platform</span>
+            <strong>HUKUM</strong>
+          </div>
+          <div class="info-row">
+            <span>Dashboard</span>
+            <strong>V1.0</strong>
+          </div>
+          <div class="info-row">
+            <span>Account Role</span>
+            <strong id="accountRole">USER</strong>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+
+    <!-- BOT MANAGEMENT -->
+    <section id="bots" class="page-section" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>Bot Management</h2>
+          <p>Manage your connected Discord bots.</p>
+        </div>
+      </div>
+      <div class="content-card">
+        <div id="botList"></div>
+      </div>
+    </section>
+
+
+    <!-- TOKEN MANAGEMENT -->
+    <section id="tokens" class="page-section" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>Bot Token Management</h2>
+          <p>Add and manage your own Discord bot credentials.</p>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>Add New Bot</h3>
+
+        <form id="tokenForm">
+          <div class="form-group">
+            <label>BOT NAME</label>
+            <input id="botName" placeholder="Enter bot name" required>
+          </div>
+
+          <div class="form-group">
+            <label>DISCORD BOT TOKEN</label>
+            <input
+              id="botToken"
+              type="password"
+              placeholder="Enter bot token"
+              autocomplete="off"
+              required
+            >
+          </div>
+
+          <button type="submit">+ ADD BOT</button>
+        </form>
+
+        <div class="security-note">
+          Token credentials must be stored securely on the server.
+          Never expose tokens in public browser code.
+        </div>
+
+        <div id="tokenList"></div>
+      </div>
+    </section>
+
+
+    <!-- SERVERS -->
+    <section id="servers" class="page-section" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>Discord Servers</h2>
+          <p>Select your bot and manage voice channels.</p>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <label>SELECT BOT</label>
+        <select id="serverBotSelect">
+          <option value="">Select Bot</option>
+        </select>
+
+        <label>SELECT SERVER</label>
+        <select id="serverSelect">
+          <option value="">Select Server</option>
+        </select>
+
+        <label>VOICE CHANNELS</label>
+        <div id="voiceChannels"></div>
+      </div>
+    </section>
+
+
+    <!-- MUSIC CONTROL -->
+    <section id="music" class="page-section" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>Music Control</h2>
+          <p>Control audio playback through your connected bot.</p>
+        </div>
+      </div>
+
+      <div class="music-card">
+        <div class="music-art">♫</div>
+        <h2>HUKUM MUSIC</h2>
+        <p>NOW PLAYING CONTROL CENTER</p>
+
+        <input
+          type="text"
+          id="musicUrl"
+          placeholder="Paste YouTube or audio URL"
+        >
+
+        <div class="music-buttons">
+          <button id="playBtn">▶ PLAY</button>
+          <button id="pauseBtn">Ⅱ PAUSE</button>
+          <button id="resumeBtn">▶ RESUME</button>
+          <button id="stopBtn">■ STOP</button>
+        </div>
+
+        <div class="volume-control">
+          <label>VOLUME</label>
+          <span id="volumeValue">100%</span>
+          <input
+            id="volume"
+            type="range"
+            min="0"
+            max="2000"
+            value="100"
+          >
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ANNOUNCEMENTS -->
+    <section id="announcement" class="page-section" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>Announcements</h2>
+          <p>Send messages to your connected Discord servers.</p>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <form id="announcementForm">
+
+          <label>SELECT SERVER</label>
+          <select id="announcementServer" required>
+            <option value="">Select Server</option>
+          </select>
+
+          <label>SELECT CHANNEL</label>
+          <select id="announcementChannel" required>
+            <option value="">Select Text Channel</option>
+          </select>
+
+          <label>ANNOUNCEMENT MESSAGE</label>
+          <textarea
+            id="announcementMessage"
+            rows="6"
+            placeholder="Write your announcement here..."
+            required
+          ></textarea>
+
+          <button type="submit" id="sendAnnouncement">
+            SEND ANNOUNCEMENT
+          </button>
+
+        </form>
+      </div>
+    </section>
+
+
+    <!-- USER MANAGEMENT -->
+    <section id="users" class="page-section" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>User Management</h2>
+          <p>Create and manage dashboard user accounts.</p>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <div id="userList"></div>
+      </div>
+    </section>
+
+
+    <!-- RESELLER MANAGEMENT -->
+    <section id="resellers" class="page-section" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>Reseller Management</h2>
+          <p>Manage reseller accounts and customer limits.</p>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <div id="resellerList"></div>
+      </div>
+    </section>
+
+
+    <!-- SETTINGS -->
+    <section id="settings" class="page-section" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>Settings</h2>
+          <p>Dashboard account and system settings.</p>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <h3>Account Information</h3>
+        <p id="settingsUsername">Username</p>
+        <p id="settingsRole">Role</p>
+      </div>
+    </section>
+
+    <footer class="dashboard-footer">
+      HUKUM DASHBOARD · ALL RIGHTS RESERVED
+    </footer>
+
+  </main>
+
+</div>
+
+<script src="/script.js"></script>
+
 </body>
 </html>
