@@ -1,317 +1,452 @@
 
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
 
-async function api(url, options = {}) {
-  const response = await fetch(url, {
-    credentials: "same-origin",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {})
+let currentUser = null;
+
+async function api(url, method = "GET", body = null) {
+    const options = {
+        method,
+        headers: { "Content-Type": "application/json" }
+    };
+
+    if (body !== null) {
+        options.body = JSON.stringify(body);
     }
-  });
 
-  const data = await response.json().catch(() => ({}));
+    const response = await fetch(url, options);
+    const data = await response.json();
 
-  if (!response.ok) {
-    throw new Error(data.error || "Request failed");
-  }
+    if (!response.ok) {
+        throw new Error(data.error || "Request failed");
+    }
 
-  return data;
+    return data;
 }
 
-function showLogin() {
-  $("loginPage").hidden = false;
-  $("dashboardPage").hidden = true;
-}
+// ACTIVITY LOG
+function addLog(message) {
+    const log = $("activityLog");
+    if (!log) return;
 
-function showDashboard(user) {
-  $("loginPage").hidden = true;
-  $("dashboardPage").hidden = false;
+    const item = document.createElement("div");
+    item.className = "server-item";
+    item.textContent =
+        `[${new Date().toLocaleTimeString()}] ${message}`;
 
-  $("displayUsername").textContent = user.username;
-  $("displayRole").textContent = user.role.toUpperCase();
-  $("accountName").textContent = user.username;
-  $("accountRole").textContent = user.role;
-  $("roleCard").textContent = user.role.toUpperCase();
+    log.prepend(item);
 
-  document.querySelectorAll(".admin-only").forEach(el => {
-    el.hidden = user.role !== "admin";
-  });
-
-  loadDashboard();
+    while (log.children.length > 50) {
+        log.lastChild.remove();
+    }
 }
 
 // LOGIN
-$("loginForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
+$("loginForm").addEventListener("submit", async event => {
+    event.preventDefault();
 
-  const button = $("loginBtn");
-  const error = $("loginError");
+    $("loginError").textContent = "";
 
-  button.disabled = true;
-  button.textContent = "PLEASE WAIT...";
-  error.textContent = "";
+    try {
+        const result = await api("/api/login", "POST", {
+            username: $("username").value.trim(),
+            password: $("password").value
+        });
 
-  try {
-    const user = await api("/api/login", {
-      method: "POST",
-      body: JSON.stringify({
-        username: $("username").value.trim(),
-        password: $("password").value
-      })
-    });
+        currentUser = result;
 
-    showDashboard(user);
+        await loadDashboard();
 
-  } catch (err) {
-    error.textContent = err.message;
-  } finally {
-    button.disabled = false;
-    button.textContent = "LOGIN TO DASHBOARD";
-  }
+    } catch (error) {
+        $("loginError").textContent = error.message;
+    }
 });
+
+// DASHBOARD
+async function loadDashboard() {
+    try {
+        const user = await api("/api/me");
+
+        currentUser = user;
+
+        $("loginPage").hidden = true;
+        $("dashboardPage").hidden = false;
+
+        $("displayUsername").textContent = user.username;
+        $("displayRole").textContent = user.role.toUpperCase();
+        $("accountName").textContent = user.username.toUpperCase();
+        $("accountQuota").textContent = user.quota;
+
+        document.querySelectorAll(".admin-only").forEach(element => {
+            element.hidden = user.role !== "admin";
+        });
+
+        if (user.role === "user") {
+            document.querySelector('[data-section="users"]').hidden = true;
+        }
+
+        addLog("Dashboard connected successfully.");
+
+        await refreshBots();
+        await refreshUsers();
+
+    } catch (error) {
+        $("systemStatus").textContent = error.message;
+    }
+}
 
 // NAVIGATION
 document.querySelectorAll(".nav-btn").forEach(button => {
-  button.addEventListener("click", () => {
-    const section = button.dataset.section;
+    button.addEventListener("click", () => {
+        const section = button.dataset.section;
 
-    document.querySelectorAll(".page-section").forEach(el => {
-      el.hidden = true;
+        document.querySelectorAll(".page-section").forEach(page => {
+            page.hidden = page.id !== section;
+        });
+
+        document.querySelectorAll(".nav-btn").forEach(nav => {
+            nav.classList.toggle("active", nav === button);
+        });
+
+        $("pageTitle").textContent =
+            section.charAt(0).toUpperCase() + section.slice(1);
     });
-
-    const target = $(section);
-    if (target) target.hidden = false;
-
-    document.querySelectorAll(".nav-btn").forEach(el => {
-      el.classList.remove("active");
-    });
-
-    button.classList.add("active");
-
-    $("pageTitle").textContent =
-      button.textContent.trim();
-  });
 });
 
 // LOGOUT
 $("logoutBtn").addEventListener("click", async () => {
-  try {
-    await api("/api/logout", { method: "POST" });
-  } catch {}
-
-  location.reload();
-});
-
-// DASHBOARD DATA
-let bots = [];
-let servers = [];
-
-async function loadDashboard() {
-  try {
-    await refreshServers();
-    await loadUsers();
-  } catch (err) {
-    console.error(err);
-  }
-}
-
-// BOT AND SERVER DATA
-async function refreshServers() {
-  try {
-    bots = await api("/api/bots");
-    servers = [];
-
-    for (const bot of bots) {
-      try {
-        await api(`/api/bots/${bot.id}/connect`, {
-          method: "POST"
-        });
-
-        const guilds = await api(
-          `/api/bots/${bot.id}/guilds`
-        );
-
-        guilds.forEach(guild => {
-          servers.push({
-            ...guild,
-            botId: bot.id
-          });
-        });
-      } catch (err) {
-        console.warn("Bot connection failed:", err.message);
-      }
+    try {
+        await api("/api/logout", "POST");
+    } catch (error) {
+        console.error(error);
     }
 
-    $("botCount").textContent = bots.length;
-    $("serverCount").textContent = servers.length;
+    location.reload();
+});
 
-    renderServers();
-    fillGuildSelects();
+// BOT STATUS
+async function refreshBots() {
+    try {
+        const data = await api("/api/status");
 
-  } catch (err) {
-    console.error(err);
-  }
+        $("botCount").textContent = data.botCount || 0;
+        $("serverCount").textContent = data.guilds || 0;
+
+        $("botStatus").textContent =
+            data.isRunning ? "ONLINE" : "OFFLINE";
+
+        $("botIndicator").style.background =
+            data.isRunning ? "#00e676" : "#ff5252";
+
+        $("botList").textContent =
+            data.name || "BIG DADDY";
+
+        $("systemStatus").textContent =
+            data.response || "Bot status updated.";
+
+    } catch (error) {
+        addLog("Bot status: " + error.message);
+    }
 }
 
-function renderServers() {
-  const list = $("serverList");
-  list.replaceChildren();
+$("refreshBots").addEventListener("click", refreshBots);
 
-  if (!servers.length) {
-    list.textContent = "No connected servers found.";
-    return;
-  }
+$("refreshServers").addEventListener("click", async () => {
+    try {
+        const data = await api("/api/servers");
 
-  servers.forEach(server => {
-    const item = document.createElement("div");
-    item.className = "server-item";
-    item.textContent =
-      `${server.name} (${server.memberCount} members)`;
+        const list = $("serverList");
+        list.replaceChildren();
 
-    list.appendChild(item);
-  });
+        (data.servers || []).forEach(server => {
+            const item = document.createElement("div");
+            item.className = "server-item";
+            item.textContent = server.name;
+            list.appendChild(item);
+        });
+
+    } catch (error) {
+        $("serverList").textContent = error.message;
+    }
+});
+
+// BOT START / STOP
+$("startBot").addEventListener("click", async () => {
+    try {
+        const result = await api("/api/bot/start", "POST");
+
+        addLog(result.response || "Bot start requested.");
+        await refreshBots();
+
+    } catch (error) {
+        addLog(error.message);
+    }
+});
+
+$("stopBot").addEventListener("click", async () => {
+    try {
+        const result = await api("/api/bot/stop", "POST");
+
+        addLog(result.response || "Bot stop requested.");
+        await refreshBots();
+
+    } catch (error) {
+        addLog(error.message);
+    }
+});
+
+// CUSTOM ACTIVITY
+$("updateActivity").addEventListener("click", async () => {
+    const activity = $("botActivity").value.trim();
+
+    if (!activity) {
+        addLog("Enter bot activity first.");
+        return;
+    }
+
+    try {
+        const result = await api("/api/activity", "POST", {
+            activity
+        });
+
+        addLog(result.response || "Activity update requested.");
+
+    } catch (error) {
+        addLog(error.message);
+    }
+});
+
+// MASTER VOLUME
+const volume = $("masterVolume");
+
+volume.addEventListener("input", () => {
+    $("volumeValue").textContent = volume.value;
+});
+
+// VOLUME PRESETS
+document.querySelectorAll(".volume-preset").forEach(button => {
+    button.addEventListener("click", () => {
+        volume.value = button.dataset.volume;
+        $("volumeValue").textContent = volume.value;
+    });
+});
+
+// SELECTED FILTERS
+function getSelectedFilters() {
+    const filters = [];
+
+    document.querySelectorAll(".voiceFilter:checked").forEach(input => {
+        filters.push(input.value);
+    });
+
+    if ($("clearVoice").checked) {
+        filters.push("clear_voice");
+    }
+
+    if ($("noiseReduction").checked) {
+        filters.push("noise_reduction");
+    }
+
+    return filters;
 }
 
-function fillGuildSelects() {
-  [
-    "voiceGuild",
-    "musicGuild",
-    "announceGuild"
-  ].forEach(id => {
-    const select = $(id);
-    const first = select.options[0];
+// SAVE VOICE SETTINGS
+async function saveVoiceSettings() {
+    const settings = {
+        volume: Number(volume.value),
+        filters: getSelectedFilters()
+    };
 
-    select.replaceChildren(first);
+    try {
+        const result = await api(
+            "/api/voice/settings",
+            "POST",
+            settings
+        );
 
-    servers.forEach(server => {
-      const option = document.createElement("option");
-      option.value = server.id;
-      option.textContent = server.name;
-      select.appendChild(option);
-    });
-  });
+        $("voiceStatus").textContent =
+            result.response || "Settings saved.";
+
+        $("filterStatus").textContent =
+            result.response || "Filters saved.";
+
+        addLog("Voice settings submitted.");
+
+    } catch (error) {
+        $("voiceStatus").textContent = error.message;
+        $("filterStatus").textContent = error.message;
+    }
 }
 
-$("refreshServers").addEventListener(
-  "click",
-  refreshServers
-);
+$("saveVoice").addEventListener("click", saveVoiceSettings);
+$("applyFilters").addEventListener("click", saveVoiceSettings);
 
-// VOICE CHANNEL LIST
-$("voiceGuild").addEventListener("change", async () => {
-  const guildId = $("voiceGuild").value;
-  const channelSelect = $("voiceChannel");
-
-  channelSelect.replaceChildren(
-    new Option("Select Voice Channel", "")
-  );
-
-  const server = servers.find(s => s.id === guildId);
-  if (!server) return;
-
-  try {
-    const channels = await api(
-      `/api/bots/${server.botId}/guilds/${guildId}/voice`
-    );
-
-    channels.forEach(channel => {
-      channelSelect.add(
-        new Option(channel.name, channel.id)
-      );
-    });
-  } catch (err) {
-    $("voiceStatus").textContent = err.message;
-  }
-});
-
-// MUSIC AND VOICE STATUS
-$("joinVoice").addEventListener("click", () => {
-  $("voiceStatus").textContent =
-    "Voice join endpoint is not configured in server.js yet.";
-});
-
-$("leaveVoice").addEventListener("click", () => {
-  $("voiceStatus").textContent =
-    "Voice leave endpoint is not configured in server.js yet.";
-});
-
-["playMusic", "pauseMusic", "resumeMusic", "stopMusic"]
-  .forEach(id => {
-    $(id).addEventListener("click", () => {
-      $("musicStatus").textContent =
-        "Music API is not configured yet.";
-    });
-  });
-
-$("musicVolume").addEventListener("input", event => {
-  $("volumeValue").textContent =
-    event.target.value + "%";
-});
-
-// CREATE USER
+// CREATE USER / RESELLER
 $("createUser").addEventListener("click", async () => {
-  const status = $("createUserStatus");
+    const username = $("newUsername").value.trim();
+    const password = $("newPassword").value;
+    const role = $("newRole").value;
+    const quota = Number($("newLimit").value);
 
-  try {
-    await api("/api/users", {
-      method: "POST",
-      body: JSON.stringify({
-        username: $("newUsername").value.trim(),
-        password: $("newPassword").value,
-        role: $("newRole").value
-      })
-    });
+    $("createUserStatus").textContent = "";
 
-    status.textContent = "Account created successfully.";
+    if (!username || !password) {
+        $("createUserStatus").textContent =
+            "Enter username and password.";
+        return;
+    }
 
-    $("newUsername").value = "";
-    $("newPassword").value = "";
+    if (password.length < 8) {
+        $("createUserStatus").textContent =
+            "Password must contain at least 8 characters.";
+        return;
+    }
 
-    await loadUsers();
+    if (!Number.isInteger(quota) || quota < 0 || quota > 100) {
+        $("createUserStatus").textContent =
+            "Account limit must be between 0 and 100.";
+        return;
+    }
 
-  } catch (err) {
-    status.textContent = err.message;
-  }
+    try {
+        const result = await api("/api/users", "POST", {
+            username,
+            password,
+            role,
+            quota
+        });
+
+        $("createUserStatus").textContent =
+            result.response || "Account created.";
+
+        $("newUsername").value = "";
+        $("newPassword").value = "";
+
+        await refreshUsers();
+
+    } catch (error) {
+        $("createUserStatus").textContent = error.message;
+    }
 });
 
-// USER LIST
-async function loadUsers() {
-  try {
-    const users = await api("/api/users");
-    const list = $("userList");
+// USER MANAGER
+async function refreshUsers() {
+    if (!currentUser || currentUser.role === "user") return;
 
-    list.replaceChildren();
+    try {
+        const data = await api("/api/users");
+        const list = $("userList");
 
-    users.forEach(user => {
-      const item = document.createElement("div");
-      item.className = "user-item";
+        list.replaceChildren();
 
-      const name = document.createElement("strong");
-      name.textContent = user.username;
+        (data.users || []).forEach(user => {
+            const item = document.createElement("div");
+            item.className = "user-item";
 
-      const role = document.createElement("span");
-      role.textContent =
-        ` — ${user.role.toUpperCase()} — ${
-          user.active ? "ACTIVE" : "DISABLED"
-        }`;
+            const info = document.createElement("p");
+            info.textContent =
+                `${user.username} | ${user.role.toUpperCase()} | ` +
+                `LIMIT: ${user.quota}/100 | ` +
+                `${user.active ? "ACTIVE" : "DISABLED"}`;
 
-      item.append(name, role);
-      list.appendChild(item);
-    });
+            item.appendChild(info);
 
-  } catch (err) {
-    console.error("User list:", err);
-  }
+            if (currentUser.role === "admin") {
+                const limit = document.createElement("input");
+                limit.type = "number";
+                limit.min = "0";
+                limit.max = "100";
+                limit.value = user.quota;
+
+                const save = document.createElement("button");
+                save.className = "secondary-btn";
+                save.textContent = "SAVE LIMIT";
+
+                save.addEventListener("click", async () => {
+                    const quota = Number(limit.value);
+
+                    if (!Number.isInteger(quota) ||
+                        quota < 0 || quota > 100) {
+                        alert("Limit must be between 0 and 100.");
+                        return;
+                    }
+
+                    try {
+                        await api(
+                            `/api/users/${user.id}`,
+                            "PATCH",
+                            { quota }
+                        );
+
+                        await refreshUsers();
+
+                    } catch (error) {
+                        alert(error.message);
+                    }
+                });
+
+                const toggle = document.createElement("button");
+                toggle.className = "secondary-btn";
+                toggle.textContent =
+                    user.active ? "DISABLE" : "ENABLE";
+
+                toggle.addEventListener("click", async () => {
+                    try {
+                        await api(
+                            `/api/users/${user.id}`,
+                            "PATCH",
+                            { active: !user.active }
+                        );
+
+                        await refreshUsers();
+
+                    } catch (error) {
+                        alert(error.message);
+                    }
+                });
+
+                item.append(limit, save, toggle);
+            }
+
+            list.appendChild(item);
+        });
+
+    } catch (error) {
+        $("userList").textContent = error.message;
+    }
 }
 
-// SESSION RESTORE
-(async function init() {
-  try {
-    const user = await api("/api/me");
-    showDashboard(user);
-  } catch {
-    showLogin();
-  }
+$("refreshUsers").addEventListener("click", refreshUsers);
+
+// ANNOUNCEMENTS
+$("sendAnnouncement").addEventListener("click", async () => {
+    const message = $("announcementMessage").value.trim();
+
+    if (!message) {
+        $("announcementStatus").textContent =
+            "Write an announcement first.";
+        return;
+    }
+
+    try {
+        const result = await api(
+            "/api/announcements",
+            "POST",
+            { message }
+        );
+
+        $("announcementStatus").textContent =
+            result.response || "Announcement saved.";
+
+    } catch (error) {
+        $("announcementStatus").textContent = error.message;
+    }
+});
+
+// AUTO LOGIN CHECK
+(async () => {
+    try {
+        await loadDashboard();
+    } catch (error) {
+        console.log("Login required.");
+    }
 })();
