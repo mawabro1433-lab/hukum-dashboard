@@ -12,6 +12,7 @@ const { Client, GatewayIntentBits, ActivityType } = require("discord.js");
 const http = require("http");
 const { Server } = require("socket.io");
 const path = require("path");
+const fs = require("fs");
 require("dotenv").config();
 
 const app = express();
@@ -27,21 +28,23 @@ const DATABASE_URL = process.env.DATABASE_URL || "./data/hukum.db";
 if (!APP_SECRET || APP_SECRET.length < 32) {
   throw new Error("APP_SECRET must contain at least 32 characters");
 }
+
 if (!ADMIN_USER || !ADMIN_PASSWORD) {
   throw new Error("ADMIN_USER and ADMIN_PASSWORD are required");
 }
+
+// Render reverse proxy support
+app.set("trust proxy", 1);
 
 const dbPath = DATABASE_URL.startsWith("postgres")
   ? null
   : path.resolve(DATABASE_URL);
 
 if (!dbPath) {
-  throw new Error(
-    "This build uses SQLite. Set DATABASE_URL to a SQLite file path."
-  );
+  throw new Error("This build uses SQLite. Set DATABASE_URL to a SQLite file path.");
 }
 
-require("fs").mkdirSync(path.dirname(dbPath), { recursive: true });
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 const db = new Database(dbPath);
 db.pragma("journal_mode = WAL");
@@ -89,9 +92,9 @@ CREATE TABLE IF NOT EXISTS settings (
 `);
 
 const defaults = {
-  "max_tokens": "100",
-  "announcement_max_count": "5",
-  "announcement_min_delay": "30"
+  max_tokens: "100",
+  announcement_max_count: "5",
+  announcement_min_delay: "30"
 };
 
 for (const [key, value] of Object.entries(defaults)) {
@@ -107,6 +110,7 @@ const encryptionKey = crypto
 function encryptToken(token) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey, iv);
+
   const encrypted = Buffer.concat([
     cipher.update(token, "utf8"),
     cipher.final()
@@ -174,10 +178,13 @@ if (!adminAccount) {
     adminPasswordHash,
     "admin",
     100,
-    JSON.stringify(Object.fromEntries(featureNames.map(f => [f, true])))
+    JSON.stringify(
+      Object.fromEntries(featureNames.map(f => [f, true]))
+    )
   );
 }
 
+// Security middleware
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -215,14 +222,18 @@ const loginLimiter = rateLimit({
   limit: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { success: false, message: "Too many login attempts." }
+  message: {
+    success: false,
+    message: "Too many login attempts."
+  }
 });
 
 function getAccount(req) {
   if (!req.session.accountId) return null;
 
-  return db.prepare("SELECT * FROM accounts WHERE id=?")
-    .get(req.session.accountId);
+  return db.prepare(
+    "SELECT * FROM accounts WHERE id=?"
+  ).get(req.session.accountId);
 }
 
 function requireAuth(req, res, next) {
@@ -237,6 +248,7 @@ function requireAuth(req, res, next) {
 
   if (account.status !== "active") {
     req.session.destroy(() => {});
+
     return res.status(403).json({
       success: false,
       message: "Account is on hold or inactive."
@@ -261,6 +273,7 @@ function requireAdmin(req, res, next) {
       message: "Super Admin access required."
     });
   }
+
   next();
 }
 
@@ -268,6 +281,7 @@ function hasFeature(req, feature) {
   if (req.account.role === "admin") return true;
 
   let features = {};
+
   try {
     features = JSON.parse(req.account.features || "{}");
   } catch {}
@@ -283,22 +297,28 @@ function requireFeature(feature) {
         message: "This feature is disabled for your account."
       });
     }
+
     next();
   };
 }
 
 function csrf(req, res, next) {
-  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    return next();
+  }
 
   const supplied = req.get("x-csrf-token");
   const expected = req.session.csrfToken;
 
-  if (!supplied || !expected ||
-      supplied.length !== expected.length ||
-      !crypto.timingSafeEqual(
-        Buffer.from(supplied),
-        Buffer.from(expected)
-      )) {
+  if (
+    !supplied ||
+    !expected ||
+    supplied.length !== expected.length ||
+    !crypto.timingSafeEqual(
+      Buffer.from(supplied),
+      Buffer.from(expected)
+    )
+  ) {
     return res.status(403).json({
       success: false,
       message: "Invalid security token. Refresh the page."
@@ -308,6 +328,15 @@ function csrf(req, res, next) {
   next();
 }
 
+// Health check
+app.get("/api/health", (req, res) => {
+  res.json({
+    success: true,
+    service: "HUKUM DASHBOARD",
+    status: "online"
+  });
+});
+
 app.get("/api/csrf", (req, res) => {
   if (!req.session.csrfToken) {
     req.session.csrfToken = crypto.randomBytes(32).toString("hex");
@@ -316,6 +345,7 @@ app.get("/api/csrf", (req, res) => {
   res.json({ csrfToken: req.session.csrfToken });
 });
 
+// Login
 app.post("/api/login", loginLimiter, (req, res, next) => {
   const username = String(req.body.username || "").trim();
   const password = String(req.body.password || "");
@@ -334,9 +364,10 @@ app.post("/api/login", loginLimiter, (req, res, next) => {
 
   const valid = account
     ? bcrypt.compareSync(password, account.password)
-    : bcrypt.compareSync(password, bcrypt.hashSync(
-        crypto.randomBytes(32).toString("hex"), 12
-      ));
+    : bcrypt.compareSync(
+        password,
+        bcrypt.hashSync(crypto.randomBytes(32).toString("hex"), 12)
+      );
 
   if (!account || !valid || account.status !== "active") {
     return res.status(401).json({
@@ -376,16 +407,25 @@ app.post("/api/login", loginLimiter, (req, res, next) => {
   });
 });
 
+// API CSRF protection
 app.use("/api", (req, res, next) => {
-  if (req.path === "/login" || req.path === "/csrf") return next();
+  if (req.path === "/login" || req.path === "/csrf") {
+    return next();
+  }
+
   csrf(req, res, next);
 });
 
 app.post("/api/logout", requireAuth, (req, res) => {
   logAction(req.account.id, "LOGOUT");
+
   req.session.destroy(() => {
     res.clearCookie("hukum.sid");
-    res.json({ success: true, message: "Logged out." });
+
+    res.json({
+      success: true,
+      message: "Logged out."
+    });
   });
 });
 
@@ -412,11 +452,13 @@ app.get("/api/overview", requireAuth, (req, res) => {
   const accounts = isAdmin
     ? db.prepare("SELECT * FROM accounts").all()
     : req.account.role === "reseller"
-      ? db.prepare("SELECT * FROM accounts WHERE created_by=?")
-          .all(req.account.id)
+      ? db.prepare(
+          "SELECT * FROM accounts WHERE created_by=?"
+        ).all(req.account.id)
       : [req.account];
 
   const ids = accounts.map(a => a.id);
+
   const bots = ids.length
     ? db.prepare(
         `SELECT * FROM bots WHERE owner_id IN (${ids.map(() => "?").join(",")})`
@@ -441,6 +483,7 @@ app.get("/api/overview", requireAuth, (req, res) => {
   });
 });
 
+// Accounts
 app.get("/api/accounts", requireAuth, (req, res) => {
   let rows;
 
@@ -479,18 +522,29 @@ app.post("/api/accounts", requireAuth, (req, res) => {
   const { username, password, role, tokenLimit, expiry } = req.body;
 
   if (!["admin", "reseller", "user"].includes(role)) {
-    return res.status(400).json({ success: false, message: "Invalid role." });
+    return res.status(400).json({
+      success: false,
+      message: "Invalid role."
+    });
   }
 
-  if (req.account.role !== "admin" &&
-      !(req.account.role === "reseller" && role === "user")) {
-    return res.status(403).json({ success: false, message: "Not authorized." });
+  if (
+    req.account.role !== "admin" &&
+    !(req.account.role === "reseller" && role === "user")
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: "Not authorized."
+    });
   }
 
-  if (typeof username !== "string" ||
-      !/^[a-zA-Z0-9_-]{3,32}$/.test(username) ||
-      typeof password !== "string" ||
-      password.length < 10 || password.length > 128) {
+  if (
+    typeof username !== "string" ||
+    !/^[a-zA-Z0-9_-]{3,32}$/.test(username) ||
+    typeof password !== "string" ||
+    password.length < 10 ||
+    password.length > 128
+  ) {
     return res.status(400).json({
       success: false,
       message: "Invalid username or password. Password needs at least 10 characters."
@@ -529,7 +583,10 @@ app.post("/api/accounts", requireAuth, (req, res) => {
 
     logAction(req.account.id, "ACCOUNT_CREATED", username);
 
-    res.json({ success: true, id: result.lastInsertRowid });
+    res.json({
+      success: true,
+      id: result.lastInsertRowid
+    });
   } catch {
     res.status(409).json({
       success: false,
@@ -540,32 +597,39 @@ app.post("/api/accounts", requireAuth, (req, res) => {
 
 app.patch("/api/accounts/:id", requireAuth, (req, res) => {
   const id = Number(req.params.id);
-  const target = db.prepare("SELECT * FROM accounts WHERE id=?").get(id);
 
-  if (!target) return res.status(404).json({ success: false });
+  const target = db.prepare(
+    "SELECT * FROM accounts WHERE id=?"
+  ).get(id);
 
-  if (req.account.role !== "admin" &&
-      !(req.account.role === "reseller" &&
-        target.created_by === req.account.id &&
-        target.role === "user")) {
+  if (!target) {
+    return res.status(404).json({ success: false });
+  }
+
+  if (
+    req.account.role !== "admin" &&
+    !(req.account.role === "reseller" &&
+      target.created_by === req.account.id &&
+      target.role === "user")
+  ) {
     return res.status(403).json({ success: false });
   }
 
   const updates = [];
   const values = [];
 
-  if (req.account.role === "admin" &&
-      req.body.status !== undefined) {
+  if (req.account.role === "admin" && req.body.status !== undefined) {
     if (!["active", "hold"].includes(req.body.status)) {
       return res.status(400).json({ success: false });
     }
+
     updates.push("status=?");
     values.push(req.body.status);
   }
 
-  if (req.account.role === "admin" &&
-      req.body.tokenLimit !== undefined) {
+  if (req.account.role === "admin" && req.body.tokenLimit !== undefined) {
     const limit = Number(req.body.tokenLimit);
+
     const used = db.prepare(
       "SELECT COUNT(*) AS count FROM bots WHERE owner_id=?"
     ).get(id).count;
@@ -587,18 +651,27 @@ app.patch("/api/accounts/:id", requireAuth, (req, res) => {
   }
 
   if (req.body.password !== undefined && req.account.role === "admin") {
-    if (req.body.password.length < 10) {
+    if (
+      typeof req.body.password !== "string" ||
+      req.body.password.length < 10 ||
+      req.body.password.length > 128
+    ) {
       return res.status(400).json({ success: false });
     }
+
     updates.push("password=?");
     values.push(bcrypt.hashSync(req.body.password, 12));
   }
 
   if (!updates.length) {
-    return res.status(400).json({ success: false, message: "No valid changes." });
+    return res.status(400).json({
+      success: false,
+      message: "No valid changes."
+    });
   }
 
   values.push(id);
+
   db.prepare(
     `UPDATE accounts SET ${updates.join(",")} WHERE id=?`
   ).run(...values);
@@ -622,10 +695,14 @@ app.delete("/api/accounts/:id", requireAuth, requireAdmin, (req, res) => {
     "SELECT username FROM accounts WHERE id=?"
   ).get(id);
 
-  if (!target) return res.status(404).json({ success: false });
+  if (!target) {
+    return res.status(404).json({ success: false });
+  }
 
   const remove = db.transaction(() => {
-    const bots = db.prepare("SELECT id FROM bots WHERE owner_id=?").all(id);
+    const bots = db.prepare(
+      "SELECT id FROM bots WHERE owner_id=?"
+    ).all(id);
 
     for (const bot of bots) stopBot(bot.id);
 
@@ -636,14 +713,20 @@ app.delete("/api/accounts/:id", requireAuth, requireAdmin, (req, res) => {
   remove();
 
   logAction(req.account.id, "ACCOUNT_DELETED", target.username);
+
   res.json({ success: true });
 });
 
 app.put("/api/accounts/:id/features", requireAuth, requireAdmin, (req, res) => {
   const id = Number(req.params.id);
-  const target = db.prepare("SELECT * FROM accounts WHERE id=?").get(id);
 
-  if (!target) return res.status(404).json({ success: false });
+  const target = db.prepare(
+    "SELECT * FROM accounts WHERE id=?"
+  ).get(id);
+
+  if (!target) {
+    return res.status(404).json({ success: false });
+  }
 
   const supplied = req.body.features;
 
@@ -652,6 +735,7 @@ app.put("/api/accounts/:id/features", requireAuth, requireAdmin, (req, res) => {
   }
 
   const features = {};
+
   for (const feature of featureNames) {
     features[feature] = supplied[feature] === true;
   }
@@ -664,17 +748,25 @@ app.put("/api/accounts/:id/features", requireAuth, requireAdmin, (req, res) => {
   res.json({ success: true, features });
 });
 
+// Discord bot manager
 const botClients = new Map();
 
 function getBotAccess(req, id) {
-  const bot = db.prepare("SELECT * FROM bots WHERE id=?").get(id);
+  const bot = db.prepare(
+    "SELECT * FROM bots WHERE id=?"
+  ).get(id);
+
   if (!bot) return null;
 
-  if (req.account.role !== "admin" &&
-      bot.owner_id !== req.account.id &&
-      !(req.account.role === "reseller" &&
-        db.prepare("SELECT created_by FROM accounts WHERE id=?")
-          .get(bot.owner_id)?.created_by === req.account.id)) {
+  if (
+    req.account.role !== "admin" &&
+    bot.owner_id !== req.account.id &&
+    !(
+      req.account.role === "reseller" &&
+      db.prepare("SELECT created_by FROM accounts WHERE id=?")
+        .get(bot.owner_id)?.created_by === req.account.id
+    )
+  ) {
     return null;
   }
 
@@ -696,7 +788,9 @@ app.get("/api/bots", requireAuth, requireFeature("botManager"), (req, res) => {
   let bots;
 
   if (req.account.role === "admin") {
-    bots = db.prepare("SELECT * FROM bots ORDER BY id DESC").all();
+    bots = db.prepare(
+      "SELECT * FROM bots ORDER BY id DESC"
+    ).all();
   } else if (req.account.role === "reseller") {
     bots = db.prepare(`
       SELECT b.* FROM bots b
@@ -710,7 +804,10 @@ app.get("/api/bots", requireAuth, requireFeature("botManager"), (req, res) => {
     ).all(req.account.id);
   }
 
-  res.json({ success: true, bots: bots.map(botResponse) });
+  res.json({
+    success: true,
+    bots: bots.map(botResponse)
+  });
 });
 
 app.post("/api/bots", requireAuth, requireFeature("tokenManager"), async (req, res) => {
@@ -718,10 +815,14 @@ app.post("/api/bots", requireAuth, requireFeature("tokenManager"), async (req, r
   const token = String(req.body.token || "").trim();
 
   if (!name || name.length > 50 || !token || token.length > 500) {
-    return res.status(400).json({ success: false, message: "Invalid bot details." });
+    return res.status(400).json({
+      success: false,
+      message: "Invalid bot details."
+    });
   }
 
   const ownerId = req.account.id;
+
   const usage = db.prepare(
     "SELECT COUNT(*) AS count FROM bots WHERE owner_id=?"
   ).get(ownerId).count;
@@ -749,9 +850,16 @@ app.post("/api/bots", requireAuth, requireFeature("tokenManager"), async (req, r
 
     logAction(ownerId, "TOKEN_ADDED", name);
 
-    res.json({ success: true, id: result.lastInsertRowid, message: "Bot saved securely." });
+    res.json({
+      success: true,
+      id: result.lastInsertRowid,
+      message: "Bot saved securely."
+    });
   } catch {
-    res.status(500).json({ success: false, message: "Could not save bot." });
+    res.status(500).json({
+      success: false,
+      message: "Could not save bot."
+    });
   }
 });
 
@@ -759,13 +867,17 @@ app.patch("/api/bots/:id", requireAuth, requireFeature("botManager"), (req, res)
   const id = Number(req.params.id);
   const bot = getBotAccess(req, id);
 
-  if (!bot) return res.status(404).json({ success: false });
+  if (!bot) {
+    return res.status(404).json({ success: false });
+  }
 
   if (req.body.name !== undefined) {
     const name = String(req.body.name).trim();
+
     if (!name || name.length > 50) {
       return res.status(400).json({ success: false });
     }
+
     db.prepare("UPDATE bots SET name=? WHERE id=?").run(name, id);
   }
 
@@ -775,7 +887,11 @@ app.patch("/api/bots/:id", requireAuth, requireFeature("botManager"), (req, res)
 
     if (req.body.held) stopBot(id);
 
-    logAction(req.account.id, req.body.held ? "BOT_HELD" : "BOT_ACTIVATED", bot.name);
+    logAction(
+      req.account.id,
+      req.body.held ? "BOT_HELD" : "BOT_ACTIVATED",
+      bot.name
+    );
   }
 
   res.json({ success: true });
@@ -784,8 +900,13 @@ app.patch("/api/bots/:id", requireAuth, requireFeature("botManager"), (req, res)
 async function startBot(id) {
   if (botClients.has(id)) return;
 
-  const bot = db.prepare("SELECT * FROM bots WHERE id=?").get(id);
-  if (!bot || bot.held) throw new Error("Bot is held or missing.");
+  const bot = db.prepare(
+    "SELECT * FROM bots WHERE id=?"
+  ).get(id);
+
+  if (!bot || bot.held) {
+    throw new Error("Bot is held or missing.");
+  }
 
   const token = decryptToken(bot);
 
@@ -796,7 +917,10 @@ async function startBot(id) {
   botClients.set(id, client);
 
   client.once("ready", () => {
-    db.prepare("UPDATE bots SET status='online' WHERE id=?").run(id);
+    db.prepare(
+      "UPDATE bots SET status='online' WHERE id=?"
+    ).run(id);
+
     io.emit("bot-status", { id, status: "online" });
   });
 
@@ -809,7 +933,11 @@ async function startBot(id) {
   } catch (error) {
     botClients.delete(id);
     client.destroy();
-    db.prepare("UPDATE bots SET status='offline' WHERE id=?").run(id);
+
+    db.prepare(
+      "UPDATE bots SET status='offline' WHERE id=?"
+    ).run(id);
+
     throw new Error("Discord bot authentication failed.");
   }
 }
@@ -822,7 +950,10 @@ function stopBot(id) {
     botClients.delete(id);
   }
 
-  db.prepare("UPDATE bots SET status='offline' WHERE id=?").run(id);
+  db.prepare(
+    "UPDATE bots SET status='offline' WHERE id=?"
+  ).run(id);
+
   io.emit("bot-status", { id, status: "offline" });
 }
 
@@ -830,15 +961,28 @@ app.post("/api/bots/:id/start", requireAuth, requireFeature("botManager"), async
   const id = Number(req.params.id);
   const bot = getBotAccess(req, id);
 
-  if (!bot) return res.status(404).json({ success: false });
-  if (bot.held) return res.status(403).json({ success: false, message: "Bot is held." });
+  if (!bot) {
+    return res.status(404).json({ success: false });
+  }
+
+  if (bot.held) {
+    return res.status(403).json({
+      success: false,
+      message: "Bot is held."
+    });
+  }
 
   try {
     await startBot(id);
+
     logAction(req.account.id, "BOT_STARTED", bot.name);
+
     res.json({ success: true });
   } catch (error) {
-    res.status(400).json({ success: false, message: error.message });
+    res.status(400).json({
+      success: false,
+      message: error.message
+    });
   }
 });
 
@@ -846,10 +990,14 @@ app.post("/api/bots/:id/stop", requireAuth, requireFeature("botManager"), (req, 
   const id = Number(req.params.id);
   const bot = getBotAccess(req, id);
 
-  if (!bot) return res.status(404).json({ success: false });
+  if (!bot) {
+    return res.status(404).json({ success: false });
+  }
 
   stopBot(id);
+
   logAction(req.account.id, "BOT_STOPPED", bot.name);
+
   res.json({ success: true });
 });
 
@@ -857,34 +1005,50 @@ app.delete("/api/bots/:id", requireAuth, requireFeature("botManager"), (req, res
   const id = Number(req.params.id);
   const bot = getBotAccess(req, id);
 
-  if (!bot) return res.status(404).json({ success: false });
+  if (!bot) {
+    return res.status(404).json({ success: false });
+  }
 
   stopBot(id);
+
   db.prepare("DELETE FROM bots WHERE id=?").run(id);
 
   logAction(req.account.id, "BOT_DELETED", bot.name);
+
   res.json({ success: true });
 });
 
 app.post("/api/bots/:id/activity", requireAuth, requireFeature("botManager"), (req, res) => {
   const id = Number(req.params.id);
   const bot = getBotAccess(req, id);
-  if (!bot) return res.status(404).json({ success: false });
+
+  if (!bot) {
+    return res.status(404).json({ success: false });
+  }
 
   const client = botClients.get(id);
+
   if (!client || !client.user) {
-    return res.status(400).json({ success: false, message: "Bot is offline." });
+    return res.status(400).json({
+      success: false,
+      message: "Bot is offline."
+    });
   }
 
   const text = String(req.body.text || "").trim();
+
   if (!text || text.length > 128) {
     return res.status(400).json({ success: false });
   }
 
-  client.user.setActivity(text, { type: ActivityType.Playing });
+  client.user.setActivity(text, {
+    type: ActivityType.Playing
+  });
+
   res.json({ success: true });
 });
 
+// Activity logs
 app.get("/api/logs", requireAuth, requireAdmin, (req, res) => {
   const logs = db.prepare(`
     SELECT l.*, a.username
@@ -896,13 +1060,23 @@ app.get("/api/logs", requireAuth, requireAdmin, (req, res) => {
   res.json({ success: true, logs });
 });
 
+// Settings
 app.get("/api/settings", requireAuth, requireAdmin, (req, res) => {
   const rows = db.prepare("SELECT * FROM settings").all();
-  res.json({ success: true, settings: Object.fromEntries(rows.map(r => [r.key, r.value])) });
+
+  res.json({
+    success: true,
+    settings: Object.fromEntries(
+      rows.map(r => [r.key, r.value])
+    )
+  });
 });
 
 app.put("/api/settings", requireAuth, requireAdmin, (req, res) => {
-  const allowed = ["announcement_max_count", "announcement_min_delay"];
+  const allowed = [
+    "announcement_max_count",
+    "announcement_min_delay"
+  ];
 
   for (const key of allowed) {
     if (req.body[key] !== undefined) {
@@ -912,63 +1086,107 @@ app.put("/api/settings", requireAuth, requireAdmin, (req, res) => {
         return res.status(400).json({ success: false });
       }
 
-      db.prepare("UPDATE settings SET value=? WHERE key=?")
-        .run(String(value), key);
+      db.prepare(
+        "UPDATE settings SET value=? WHERE key=?"
+      ).run(String(value), key);
     }
   }
 
   logAction(req.account.id, "SETTINGS_UPDATED");
+
   res.json({ success: true });
 });
 
+// Audio upload
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: {
+    fileSize: 10 * 1024 * 1024
+  },
   fileFilter: (req, file, cb) => {
-    const allowed = ["audio/mpeg", "audio/wav", "audio/ogg"];
+    const allowed = [
+      "audio/mpeg",
+      "audio/wav",
+      "audio/ogg"
+    ];
+
     cb(null, allowed.includes(file.mimetype));
   }
 });
 
-app.post("/api/audio/upload", requireAuth, requireFeature("audioUpload"), upload.single("audio"), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ success: false, message: "Valid audio file required." });
-  }
+app.post(
+  "/api/audio/upload",
+  requireAuth,
+  requireFeature("audioUpload"),
+  upload.single("audio"),
+  (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid audio file required."
+      });
+    }
 
-  res.json({
-    success: true,
-    message: "Audio received. Playback integration is not enabled in this build."
+    res.json({
+      success: true,
+      message: "Audio received. Playback integration is not enabled in this build."
+    });
+  }
+);
+
+// Unknown API routes return JSON, not the frontend
+app.use("/api", (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "API endpoint not found."
   });
 });
 
+// Static frontend
 app.use(express.static(path.join(__dirname, "public")));
 
-app.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+// Express 5 compatible SPA fallback
+app.get("/{*splat}", (req, res) => {
+  res.sendFile(
+    path.join(__dirname, "public", "index.html"),
+    error => {
+      if (error && !res.headersSent) {
+        res.status(404).send("Frontend index.html not found.");
+      }
+    }
+  );
 });
 
+// Error handler
 app.use((error, req, res, next) => {
-  console.error(error.message);
+  console.error("Server error:", error.message);
 
-  if (res.headersSent) return next(error);
+  if (res.headersSent) {
+    return next(error);
+  }
 
-  res.status(500).json({
+  res.status(error.status || 500).json({
     success: false,
-    message: "Internal server error."
+    message: error.status === 413
+      ? "Uploaded file is too large."
+      : "Internal server error."
   });
 });
 
+// Socket.IO
 io.on("connection", socket => {
-  socket.emit("connected", { status: "connected" });
+  socket.emit("connected", {
+    status: "connected"
+  });
 });
 
+// Start server
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`HUKUM DASHBOARD running on port ${PORT}`);
-});
-app.get("/api/health", (req, res) => {
-  res.json({
-    success: true,
-    service: "HUKUM DASHBOARD",
-    status: "online"
-  });
+  console.log("----------------------------------");
+  console.log(" BIG DADDY SYSTEM");
+  console.log(" HUKUM DASHBOARD");
+  console.log("----------------------------------");
+  console.log(`Server running on port ${PORT}`);
+  console.log("Express 5 routing enabled");
+  console.log("API health: /api/health");
 });
