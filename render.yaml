@@ -3,25 +3,39 @@ services:
   - type: web
     name: hukum-dashboard
     runtime: node
-    plan: free
+
+    plan: starter
+
+    region: singapore
 
     buildCommand: npm install
     startCommand: npm start
 
-    healthCheckPath: /
+    healthCheckPath: /api/health
 
     envVars:
       - key: NODE_ENV
         value: production
 
-      - key: SESSION_SECRET
+      - key: APP_SECRET
         generateValue: true
 
-      - key: TOKEN_ENCRYPTION_KEY
-        generateValue: true
-
-      - key: ADMIN_USERNAME
-        sync: false
+      - key: ADMIN_USER
+        value: bigdaddy
 
       - key: ADMIN_PASSWORD
+        generateValue: true
+
+      - key: DATA_DIR
+        value: /var/data
+
+      - key: SQLITE_PATH
+        value: /var/data/hukum.sqlite
+
+      - key: DATABASE_URL
         sync: false
+
+    disk:
+      name: hukum-dashboard-data
+      mountPath: /var/data
+      sizeGB: 1
