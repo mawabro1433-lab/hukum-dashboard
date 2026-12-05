@@ -1,471 +1,234 @@
 
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HUKUM Dashboard</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#09090d;color:#f4f4f8;font:15px Arial}
-button,input,select,textarea{font:inherit}
-button{background:#8b5cf6;color:white;border:0;border-radius:9px;padding:11px 16px;cursor:pointer}
-input,select,textarea{width:100%;padding:12px;background:#11111a;color:white;border:1px solid #303044;border-radius:9px}
-label{display:block;color:#aaa;margin:12px 0 6px}
-.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px}
-.login-card,.card{background:#15151e;border:1px solid #292938;border-radius:15px;padding:20px}
-.login-card{width:min(420px,100%)}
-.brand{font-size:25px;font-weight:bold;letter-spacing:2px}
-.brand span{color:#a78bfa}
-.sub,.muted{color:#aaa}
-#app{display:none}
-.topbar{padding:18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #292938}
-.layout{display:grid;grid-template-columns:220px 1fr;min-height:90vh}
-aside{padding:15px;background:#101017}
-.navbtn{display:block;width:100%;text-align:left;background:transparent;color:#aaa;margin:5px 0}
-.navbtn.active,.navbtn:hover{background:#30234c;color:white}
-.main{padding:24px;max-width:1300px;width:100%}
-.section{display:none}.section.active{display:block}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
-.stat{font-size:28px;font-weight:bold;margin-top:10px}
-.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
-.field{flex:1;min-width:180px}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
-.secondary{background:#303041}.danger{background:#a52b37}
-.message{display:none;padding:12px;margin:12px 0;background:#29243b;border-radius:8px}
-.message.show{display:block}
-table{width:100%;border-collapse:collapse;min-width:500px}
-td,th{text-align:left;padding:12px;border-bottom:1px solid #303044}
-th{color:#aaa}.table-wrap{overflow:auto}
-.pill{background:#30234c;padding:5px 9px;border-radius:20px}
-@media(max-width:800px){
-.layout{grid-template-columns:1fr}
-aside{display:flex;overflow:auto;padding:8px}
-.navbtn{white-space:nowrap;width:auto}
-.grid{grid-template-columns:repeat(2,1fr)}
-.main{padding:14px}
-}
+body{margin:0;background:#090811;color:#fff;font-family:Arial,sans-serif}
+header{height:75px;padding:0 6%;display:flex;align-items:center;justify-content:space-between;background:#100b1b;border-bottom:1px solid #302044}
+.logo{font-size:25px;font-weight:900;color:#b77aff;letter-spacing:3px}
+main{max-width:1100px;margin:35px auto;padding:15px}
+.card{background:#151020;border:1px solid #382650;border-radius:16px;padding:22px;margin-bottom:20px}
+h2{color:#c69aff;margin-top:0}
+input,select{width:100%;padding:14px;margin:8px 0;background:#0c0913;color:white;border:1px solid #493366;border-radius:9px;outline:none}
+button{padding:12px 18px;background:#853ed0;color:white;border:0;border-radius:8px;font-weight:bold;cursor:pointer;margin:4px}
+button:hover{background:#a45bea}
+.secondary{background:#30213f}
+.danger{background:#9c303f}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
+.stat{background:#20172d;padding:20px;border-radius:12px}
+.stat strong{font-size:28px;color:#c69aff}
+.small{color:#aaa;font-size:13px}
+.item{padding:15px;background:#211831;border-radius:10px;margin:10px 0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.hidden{display:none!important}
+#message{color:#d4a5ff;white-space:pre-wrap}
+.badge{color:#d1a5ff}
+@media(max-width:600px){header{padding:0 15px}main{margin:15px auto}.card{padding:16px}}
 </style>
 </head>
 <body>
-
-<div id="login" class="login-wrap">
-<div class="login-card">
-<div class="brand">HUKUM <span>DASHBOARD</span></div>
-<p class="sub">Sign in to manage your official Discord bot.</p>
-<form id="loginForm">
-<label>Username</label>
-<input id="username" required>
-<label>Password</label>
-<input id="password" type="password" required>
-<div class="actions">
-<button type="submit" style="width:100%">LOGIN</button>
-</div>
-</form>
-<div id="loginMsg" class="message"></div>
-</div>
-</div>
-
-<div id="app">
-<header class="topbar">
-<div class="brand">HUKUM <span>DASHBOARD</span></div>
-<div><span id="who"></span> <button class="secondary" id="logoutBtn">Logout</button></div>
+<header>
+<div class="logo">HUKUM</div>
+<div class="small">MULTI BOT PANEL</div>
 </header>
 
-<div class="layout">
-<aside>
-<button class="navbtn active" data-page="overview">Overview</button>
-<button class="navbtn" data-page="discord">Discord & Voice</button>
-<button class="navbtn" data-page="music">Music</button>
-<button class="navbtn" data-page="announce">Announcement</button>
-<button class="navbtn" data-page="users">Users</button>
-</aside>
+<main>
+<section id="login" class="card">
+<h2>Welcome Back</h2>
+<p class="small">Login to your HUKUM account</p>
+<input id="username" placeholder="Username">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">LOGIN</button>
+</section>
 
-<main class="main">
-
-<section id="overview" class="section active">
-<h2>Overview</h2>
-<p class="muted">Dashboard status and account summary.</p>
+<section id="dashboard" class="hidden">
+<div class="card">
+<h2 id="welcome">Dashboard</h2>
+<p class="small" id="accountRole"></p>
 <div class="grid">
-<div class="card">Total accounts<div class="stat" id="statUsers">—</div></div>
-<div class="card">Resellers<div class="stat" id="statResellers">—</div></div>
-<div class="card">Customers<div class="stat" id="statCustomers">—</div></div>
-<div class="card">Bot status<div class="stat" id="statBot">—</div></div>
+<div class="stat">TOTAL BOTS<br><strong id="botCount">0</strong></div>
+<div class="stat">BOT LIMIT<br><strong id="botLimit">0</strong></div>
+<div class="stat">ACCOUNT<br><strong id="role">USER</strong></div>
 </div>
-<div class="card">
-<h3>Discord Connection</h3>
-<div id="botStatus">Checking...</div>
+<br>
+<button onclick="logout()" class="secondary">LOGOUT</button>
 </div>
-</section>
 
-<section id="discord" class="section">
-<h2>Discord & Voice</h2>
 <div class="card">
-<label>Discord Server</label>
-<select id="guildSelect"><option value="">Select server</option></select>
-<div class="actions">
-<button id="loadGuilds">Refresh Servers</button>
+<h2>Add Discord Bot</h2>
+<p class="small">Add your own Discord application bot token.</p>
+<input id="token" type="password" placeholder="Enter Bot Token">
+<button onclick="addBot()">ADD BOT</button>
 </div>
-<label>Voice Channel</label>
-<select id="channelSelect"><option value="">Choose server first</option></select>
-<div class="actions">
-<button id="joinBtn">Join Voice</button>
-<button class="danger" id="leaveBtn">Leave Voice</button>
-</div>
-<div id="voiceMsg" class="message"></div>
-</div>
-</section>
 
-<section id="music" class="section">
-<h2>Music Player</h2>
 <div class="card">
-<label>YouTube or Audio URL</label>
-<input id="musicUrl" placeholder="https://...">
-<div class="actions">
-<button id="playBtn">Play</button>
-<button class="secondary" data-control="pause">Pause</button>
-<button class="secondary" data-control="resume">Resume</button>
-<button class="danger" data-control="stop">Stop</button>
+<h2>Your Bots</h2>
+<div id="botList">Loading...</div>
 </div>
-<label>Volume (0–200%)</label>
-<input id="volume" type="range" min="0" max="200" value="70">
-<div id="volumeValue">70%</div>
-<div id="musicMsg" class="message"></div>
-</div>
-</section>
 
-<section id="announce" class="section">
-<h2>Announcement</h2>
-<div class="card">
-<label>Server</label>
-<select id="announceGuild"></select>
-<label>Text Channel</label>
-<select id="announceChannel"></select>
-<label>Message</label>
-<textarea id="announceText" rows="5" maxlength="1900"></textarea>
-<div class="actions">
-<button id="sendAnnouncement">Send Announcement</button>
-</div>
-<div id="announceMsg" class="message"></div>
-</div>
-</section>
-
-<section id="users" class="section">
-<h2>User Management</h2>
-<div class="card">
-<h3>Create Account</h3>
-<label>Username</label>
-<input id="newUsername">
-<label>Password</label>
-<input id="newPassword" type="password">
-<label>Account Type</label>
+<div id="management" class="card hidden">
+<h2>Account Management</h2>
+<input id="newUsername" placeholder="Username">
+<input id="newPassword" type="password" placeholder="Password">
 <select id="newRole">
 <option value="user">User</option>
 <option value="reseller">Reseller</option>
 </select>
-<div id="limitField" style="display:none">
-<label>Reseller Customer Limit</label>
-<input id="newLimit" type="number" min="0" max="100" value="5">
+<input id="newBotLimit" type="number" min="0" max="100" placeholder="Bot Token Limit">
+<input id="newResellerLimit" type="number" min="0" max="100" placeholder="Customer Limit">
+<button onclick="createAccount()">CREATE ACCOUNT</button>
+<div id="userList"></div>
 </div>
-<div class="actions">
-<button id="createUserBtn">Create Account</button>
-</div>
-<div id="userMsg" class="message"></div>
-</div>
-
-<div class="card">
-<h3>Accounts</h3>
-<button class="secondary" id="refreshUsers">Refresh</button>
-<div class="table-wrap">
-<table>
-<thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
-<tbody id="usersBody"></tbody>
-</table>
-</div>
-</div>
+<p id="message"></p>
 </section>
-
 </main>
-</div>
-</div>
 
 <script>
-const $=id=>document.getElementById(id);
-let me=null;
+let currentUser=null;
 
-async function api(url,options={}){
-const response=await fetch(url,{
-credentials:'same-origin',
-headers:{'Content-Type':'application/json',...(options.headers||{})},
-...options
-});
-const data=await response.json().catch(()=>({}));
-if(!response.ok)throw new Error(data.error||'Request failed');
-return data;
+async function api(url,method='GET',body){
+ const response=await fetch(url,{
+  method,
+  credentials:'same-origin',
+  headers:{'Content-Type':'application/json'},
+  body:body?JSON.stringify(body):undefined
+ });
+ const data=await response.json();
+ if(!response.ok)throw Error(data.error||'Request failed');
+ return data;
 }
 
-function message(id,text,bad=false){
-const el=$(id);
-el.textContent=text;
-el.className='message show';
-el.style.background=bad?'#4a2028':'#29243b';
+function message(text){
+ document.getElementById('message').textContent=text;
 }
 
-function escapeHtml(s){
-return String(s??'').replace(/[&<>"']/g,c=>({
-'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-}[c]));
+function safe(value){
+ return String(value??'').replace(/[&<>"']/g,c=>({
+  '&':'&amp;','<':'&lt;','>':'&gt;',
+  '"':'&quot;',"'":'&#39;'
+ }[c]));
 }
 
-function showApp(user){
-me=user;
-$('login').style.display='none';
-$('app').style.display='block';
-$('who').textContent=user.username+' · '+user.role;
-
-if(user.role==='user'){
-document.querySelector('[data-page="users"]').style.display='none';
+async function login(){
+ try{
+  currentUser=await api('/api/login','POST',{
+   username:document.getElementById('username').value,
+   password:document.getElementById('password').value
+  });
+  showDashboard();
+ }catch(e){message(e.message)}
 }
 
-if(user.role==='reseller'){
-$('newRole').innerHTML='<option value="user">User</option>';
+function showDashboard(){
+ document.getElementById('login').classList.add('hidden');
+ document.getElementById('dashboard').classList.remove('hidden');
+ document.getElementById('welcome').textContent='WELCOME '+currentUser.username;
+ document.getElementById('role').textContent=currentUser.role.toUpperCase();
+ document.getElementById('accountRole').textContent=
+  'Account: '+currentUser.role.toUpperCase();
+ document.getElementById('management').classList.toggle(
+  'hidden',currentUser.role==='user'
+ );
+ refresh();
 }
 
-loadOverview();
-loadGuilds();
-loadUsers();
+async function refresh(){
+ try{
+  const stats=await api('/api/stats');
+  document.getElementById('botCount').textContent=stats.bots;
+  document.getElementById('botLimit').textContent=stats.botLimit;
+
+  const bots=await api('/api/bots');
+
+  document.getElementById('botList').innerHTML=
+   bots.map(b=>`
+    <div class="item">
+     <div>
+      <b>${safe(b.name)}</b>
+      <div class="small">${safe(b.tag)} · ${b.connected?'ONLINE':'OFFLINE'}</div>
+     </div>
+     <button class="danger" onclick="deleteBot(${b.id})">DELETE</button>
+    </div>
+   `).join('')||'No bots added';
+  
+  if(currentUser.role!=='user'){
+   const users=await api('/api/users');
+   document.getElementById('userList').innerHTML=
+    '<h2>Accounts</h2>'+users.map(u=>`
+     <div class="item">
+      <div>
+       <b>${safe(u.username)}</b>
+       <div class="small">${safe(u.role)} · Bots: ${u.bot_limit} · Customers: ${u.reseller_limit}</div>
+      </div>
+      <button onclick="toggleAccount(${u.id},${!u.active})">${u.active?'DISABLE':'ENABLE'}</button>
+      <button class="danger" onclick="deleteAccount(${u.id})">DELETE</button>
+     </div>
+    `).join('');
+  }
+ }catch(e){message(e.message)}
 }
 
-$('loginForm').onsubmit=async e=>{
-e.preventDefault();
-try{
-const user=await api('/api/login',{
-method:'POST',
-body:JSON.stringify({
-username:$('username').value.trim(),
-password:$('password').value
-})
-});
-showApp(user);
-}catch(e){message('loginMsg',e.message,true);}
-};
-
-$('logoutBtn').onclick=async()=>{
-try{await api('/api/logout',{method:'POST'});}catch{}
-location.reload();
-};
-
-document.querySelectorAll('.navbtn').forEach(btn=>{
-btn.onclick=()=>{
-document.querySelectorAll('.navbtn').forEach(x=>x.classList.remove('active'));
-document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));
-btn.classList.add('active');
-$(btn.dataset.page).classList.add('active');
-};
-});
-
-async function loadOverview(){
-try{
-const [s,b]=await Promise.all([
-api('/api/stats'),
-api('/api/discord/status')
-]);
-$('statUsers').textContent=s.users;
-$('statResellers').textContent=s.resellers;
-$('statCustomers').textContent=s.customers;
-$('statBot').textContent=b.ready?'ONLINE':'OFFLINE';
-$('botStatus').textContent=b.ready?'Connected: '+b.tag:'Bot offline. Check DISCORD_BOT_TOKEN.';
-}catch(e){$('botStatus').textContent=e.message;}
+async function addBot(){
+ try{
+  const token=document.getElementById('token').value.trim();
+  if(!token)return message('Enter a bot token');
+  await api('/api/bots','POST',{token});
+  document.getElementById('token').value='';
+  message('Bot added successfully');
+  refresh();
+ }catch(e){message(e.message)}
 }
 
-async function loadGuilds(){
-try{
-const guilds=await api('/api/discord/guilds');
-for(const id of ['guildSelect','announceGuild']){
-$(id).innerHTML='<option value="">Select server</option>'+
-guilds.map(g=>`<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
-}
-}catch(e){message('voiceMsg',e.message,true);}
+async function deleteBot(id){
+ if(!confirm('Delete this bot?'))return;
+ try{
+  await api('/api/bots/'+id,'DELETE');
+  refresh();
+ }catch(e){message(e.message)}
 }
 
-async function loadChannels(guildId,selectId,voiceOnly){
-const el=$(selectId);
-try{
-const channels=await api('/api/discord/channels?guildId='+encodeURIComponent(guildId));
-const list=channels.filter(c=>voiceOnly?c.voice:(!c.voice&&!c.category));
-el.innerHTML='<option value="">Select channel</option>'+
-list.map(c=>`<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-}catch(e){message(voiceOnly?'voiceMsg':'announceMsg',e.message,true);}
+async function createAccount(){
+ try{
+  await api('/api/users','POST',{
+   username:document.getElementById('newUsername').value,
+   password:document.getElementById('newPassword').value,
+   role:document.getElementById('newRole').value,
+   bot_limit:Number(document.getElementById('newBotLimit').value||0),
+   reseller_limit:Number(document.getElementById('newResellerLimit').value||0)
+  });
+  message('Account created successfully');
+  refresh();
+ }catch(e){message(e.message)}
 }
 
-$('guildSelect').onchange=e=>{
-if(e.target.value)loadChannels(e.target.value,'channelSelect',true);
-};
-
-$('announceGuild').onchange=e=>{
-if(e.target.value)loadChannels(e.target.value,'announceChannel',false);
-};
-
-$('loadGuilds').onclick=loadGuilds;
-
-$('joinBtn').onclick=async()=>{
-try{
-const r=await api('/api/voice/join',{
-method:'POST',
-body:JSON.stringify({
-guildId:$('guildSelect').value,
-channelId:$('channelSelect').value
-})
-});
-message('voiceMsg','Joined '+r.channel);
-}catch(e){message('voiceMsg',e.message,true);}
-};
-
-$('leaveBtn').onclick=async()=>{
-try{
-await api('/api/voice/leave',{
-method:'POST',
-body:JSON.stringify({guildId:$('guildSelect').value})
-});
-message('voiceMsg','Bot left voice channel.');
-}catch(e){message('voiceMsg',e.message,true);}
-};
-
-$('playBtn').onclick=async()=>{
-try{
-const r=await api('/api/music/play',{
-method:'POST',
-body:JSON.stringify({
-guildId:$('guildSelect').value,
-url:$('musicUrl').value.trim()
-})
-});
-message('musicMsg','Playing: '+r.title);
-}catch(e){message('musicMsg',e.message,true);}
-};
-
-document.querySelectorAll('[data-control]').forEach(btn=>{
-btn.onclick=async()=>{
-try{
-await api('/api/music/control',{
-method:'POST',
-body:JSON.stringify({
-guildId:$('guildSelect').value,
-action:btn.dataset.control
-})
-});
-message('musicMsg','Action successful.');
-}catch(e){message('musicMsg',e.message,true);}
-};
-});
-
-$('volume').oninput=()=>{
-$('volumeValue').textContent=$('volume').value+'%';
-};
-
-$('volume').onchange=async()=>{
-try{
-await api('/api/music/control',{
-method:'POST',
-body:JSON.stringify({
-guildId:$('guildSelect').value,
-action:'volume',
-volume:Number($('volume').value)/100
-})
-});
-message('musicMsg','Volume updated.');
-}catch(e){message('musicMsg',e.message,true);}
-};
-
-$('sendAnnouncement').onclick=async()=>{
-try{
-await api('/api/announce',{
-method:'POST',
-body:JSON.stringify({
-guildId:$('announceGuild').value,
-channelId:$('announceChannel').value,
-message:$('announceText').value
-})
-});
-message('announceMsg','Announcement sent.');
-$('announceText').value='';
-}catch(e){message('announceMsg',e.message,true);}
-};
-
-$('newRole').onchange=()=>{
-$('limitField').style.display=$('newRole').value==='reseller'?'block':'none';
-};
-
-$('createUserBtn').onclick=async()=>{
-try{
-await api('/api/users',{
-method:'POST',
-body:JSON.stringify({
-username:$('newUsername').value.trim(),
-password:$('newPassword').value,
-role:$('newRole').value,
-reseller_limit:Number($('newLimit').value)
-})
-});
-message('userMsg','Account created.');
-$('newUsername').value='';
-$('newPassword').value='';
-loadUsers();
-loadOverview();
-}catch(e){message('userMsg',e.message,true);}
-};
-
-$('refreshUsers').onclick=loadUsers;
-
-async function loadUsers(){
-if(!me||me.role==='user')return;
-try{
-const users=await api('/api/users');
-$('usersBody').innerHTML=users.map(u=>`
-<tr>
-<td>${escapeHtml(u.username)}</td>
-<td><span class="pill">${escapeHtml(u.role)}</span></td>
-<td>${u.active?'Active':'Disabled'}</td>
-<td>
-<button class="secondary" data-toggle="${u.id}" data-active="${u.active}">
-${u.active?'Disable':'Enable'}
-</button>
-<button class="danger" data-delete="${u.id}">Delete</button>
-</td>
-</tr>`).join('')||'<tr><td colspan="4">No accounts yet.</td></tr>';
-
-document.querySelectorAll('[data-toggle]').forEach(b=>{
-b.onclick=async()=>{
-try{
-await api('/api/users/'+b.dataset.toggle,{
-method:'PATCH',
-body:JSON.stringify({active:b.dataset.active!=='true'})
-});
-loadUsers();
-}catch(e){message('userMsg',e.message,true);}
-};
-});
-
-document.querySelectorAll('[data-delete]').forEach(b=>{
-b.onclick=async()=>{
-if(!confirm('Delete this account?'))return;
-try{
-await api('/api/users/'+b.dataset.delete,{method:'DELETE'});
-loadUsers();
-loadOverview();
-}catch(e){message('userMsg',e.message,true);}
-};
-});
-}catch(e){
-$('usersBody').innerHTML='<tr><td colspan="4">'+escapeHtml(e.message)+'</td></tr>';
+async function toggleAccount(id,active){
+ try{
+  await api('/api/users/'+id,'PATCH',{active});
+  refresh();
+ }catch(e){message(e.message)}
 }
+
+async function deleteAccount(id){
+ if(!confirm('Delete this account?'))return;
+ try{
+  await api('/api/users/'+id,'DELETE');
+  refresh();
+ }catch(e){message(e.message)}
+}
+
+async function logout(){
+ try{await api('/api/logout','POST',{})}catch(e){}
+ location.reload();
 }
 
 (async()=>{
-try{
-const user=await api('/api/me');
-showApp(user);
-}catch{}
+ try{
+  currentUser=await api('/api/me');
+  showDashboard();
+ }catch(e){}
 })();
 </script>
 </body>
