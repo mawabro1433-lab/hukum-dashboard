@@ -2,533 +2,101 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#090b12">
-
-    <title>HUKUM DASHBOARD | BIG DADDY SYSTEM</title>
-
-    <link rel="stylesheet" href="/style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090711">
+  <title>HUKUM DASHBOARD | BIG DADDY SYSTEM</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 
 <body>
+  <div id="loginPage" class="login-page">
+    <div class="login-card">
+      <div class="brand-logo">H</div>
+      <p class="brand-label">BIG DADDY SYSTEM</p>
+      <h1>HUKUM <span>DASHBOARD</span></h1>
+      <p class="login-description">Your Discord management system.</p>
 
-    <div class="background-glow"></div>
+      <div id="loginError" class="login-error" hidden></div>
 
-    <!-- LOGIN SCREEN -->
-    <main id="loginScreen" class="login-screen">
+      <button id="discordLogin" class="discord-login">
+        <span>●</span> Continue with Discord
+      </button>
 
-        <section class="login-card">
+      <p class="secure-label">SECURE DISCORD AUTHENTICATION</p>
+    </div>
+  </div>
 
-            <div class="brand-logo">
-                <div class="logo-symbol">H</div>
-            </div>
+  <div id="dashboardPage" class="dashboard-layout" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="small-logo">H</div>
+        <div>
+          <h2>HUKUM</h2>
+          <small>BIG DADDY SYSTEM</small>
+        </div>
+      </div>
 
-            <div class="brand-heading">
-                <h1>HUKUM</h1>
-                <p>BIG DADDY SYSTEM</p>
-            </div>
+      <div class="user-card">
+        <img id="userAvatar" src="" alt="User avatar">
+        <div>
+          <strong id="userName">Loading...</strong>
+          <small>Authenticated user</small>
+        </div>
+      </div>
 
-            <div class="login-divider"></div>
+      <nav class="navigation">
+        <p class="nav-heading">MAIN MENU</p>
+        <button class="nav-link active" data-page="overview">◈ Overview</button>
+        <button class="nav-link" data-page="bots">◉ Bot Manager</button>
+        <button class="nav-link" data-page="tokens">◇ Token Manager</button>
+        <button class="nav-link" data-page="accounts">◎ All Accounts</button>
 
-            <div class="login-heading">
-                <h2>Welcome Back</h2>
-                <p>Sign in to access your control panel</p>
-            </div>
+        <p class="nav-heading">MANAGEMENT</p>
+        <button class="nav-link" data-page="admins">♛ Admin Manager</button>
+        <button class="nav-link" data-page="resellers">♢ Reseller Manager</button>
+        <button class="nav-link" data-page="users">♙ User Manager</button>
+        <button class="nav-link" data-page="servers">▣ Servers</button>
 
-            <form id="loginForm">
+        <p class="nav-heading">BOT FEATURES</p>
+        <button class="nav-link" data-page="voice">♫ Voice Control</button>
+        <button class="nav-link" data-page="filters">✧ Voice Filters</button>
+        <button class="nav-link" data-page="music">♪ Music Player</button>
+        <button class="nav-link" data-page="announcements">▤ Announcements</button>
 
-                <div class="form-group">
-                    <label for="username">USERNAME</label>
-                    <input
-                        id="username"
-                        name="username"
-                        type="text"
-                        placeholder="Enter username"
-                        autocomplete="username"
-                        required
-                    >
-                </div>
+        <p class="nav-heading">SYSTEM</p>
+        <button class="nav-link" data-page="permissions">⚿ Feature Permissions</button>
+        <button class="nav-link" data-page="logs">≡ Activity Logs</button>
+        <button class="nav-link" data-page="settings">⚙ Settings</button>
+      </nav>
 
-                <div class="form-group">
-                    <label for="password">PASSWORD</label>
+      <button id="logoutButton" class="logout-button">↪ Logout</button>
+    </aside>
 
-                    <div class="password-wrapper">
-                        <input
-                            id="password"
-                            name="password"
-                            type="password"
-                            placeholder="Enter password"
-                            autocomplete="current-password"
-                            required
-                        >
+    <main class="main-content">
+      <header class="topbar">
+        <button id="menuButton" class="menu-button">☰</button>
+        <div>
+          <h2 id="pageTitle">Overview</h2>
+          <p>Welcome to HUKUM management system</p>
+        </div>
+        <div class="system-status">
+          <span class="status-dot"></span> System Online
+        </div>
+      </header>
 
-                        <button
-                            type="button"
-                            id="togglePassword"
-                            class="password-toggle"
-                        >SHOW</button>
-                    </div>
-                </div>
+      <section id="pageContent" class="page-content">
+        <div class="loading-state">Loading dashboard...</div>
+      </section>
 
-                <div id="loginMessage" class="login-message" role="alert"></div>
-
-                <button id="loginButton" type="submit" class="login-button">
-                    <span id="loginButtonText">ACCESS DASHBOARD</span>
-                    <span class="button-arrow">→</span>
-                </button>
-
-            </form>
-
-            <!-- LOGIN RESULT ANIMATION -->
-            <div id="loginResult" class="login-result" aria-live="polite">
-
-                <div id="resultIcon" class="result-icon">
-                    <svg id="successIcon" viewBox="0 0 52 52">
-                        <circle cx="26" cy="26" r="23"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="3"/>
-                        <path d="M14 27 L22 35 L39 17"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="4"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"/>
-                    </svg>
-                </div>
-
-                <h2 id="resultTitle">LOGIN SUCCESSFUL</h2>
-                <p id="resultDescription">Welcome to HUKUM Dashboard</p>
-
-            </div>
-
-            <div class="login-footer">
-                <span class="secure-dot"></span>
-                SECURE ADMIN ACCESS
-            </div>
-
-        </section>
-
-        <p class="copyright">
-            © 2026 BIG DADDY SYSTEM · HUKUM
-        </p>
-
+      <footer class="footer">
+        HUKUM DASHBOARD · BIG DADDY SYSTEM
+      </footer>
     </main>
+  </div>
 
+  <div id="toast" class="toast" role="status"></div>
 
-    <!-- DASHBOARD -->
-    <main id="dashboardScreen" class="dashboard-screen hidden">
-
-        <!-- SIDEBAR -->
-        <aside class="sidebar" id="sidebar">
-
-            <div class="sidebar-brand">
-                <div class="sidebar-logo">H</div>
-
-                <div>
-                    <h2>HUKUM</h2>
-                    <span>BIG DADDY SYSTEM</span>
-                </div>
-            </div>
-
-            <div class="sidebar-section-title">MAIN MENU</div>
-
-            <nav class="sidebar-navigation">
-
-                <button class="nav-item active" data-page="overview">
-                    <span class="nav-icon">◈</span>
-                    Overview
-                </button>
-
-                <button class="nav-item" data-page="bots">
-                    <span class="nav-icon">◉</span>
-                    Bot Manager
-                </button>
-
-                <button class="nav-item" data-page="logs">
-                    <span class="nav-icon">▤</span>
-                    Activity Logs
-                </button>
-
-                <button class="nav-item" data-page="settings">
-                    <span class="nav-icon">⚙</span>
-                    Settings
-                </button>
-
-            </nav>
-
-            <div class="sidebar-bottom">
-
-                <div class="sidebar-status">
-                    <span class="online-dot"></span>
-                    SYSTEM ONLINE
-                </div>
-
-                <button id="logoutButton" class="logout-button">
-                    <span>↪</span> Logout
-                </button>
-
-                <div class="sidebar-version">
-                    HUKUM CONTROL PANEL · V2.0
-                </div>
-
-            </div>
-
-        </aside>
-
-
-        <!-- MAIN CONTENT -->
-        <section class="main-content">
-
-            <header class="topbar">
-
-                <div class="topbar-left">
-
-                    <button id="menuToggle" class="menu-toggle">
-                        ☰
-                    </button>
-
-                    <div>
-                        <h2 id="pageTitle">Overview</h2>
-                        <p id="pageSubtitle">Welcome to your control center</p>
-                    </div>
-
-                </div>
-
-                <div class="topbar-right">
-
-                    <div class="system-indicator">
-                        <span class="online-dot"></span>
-                        ONLINE
-                    </div>
-
-                    <div class="admin-profile">
-                        <div class="admin-avatar">A</div>
-
-                        <div>
-                            <strong id="adminUsername">ADMIN</strong>
-                            <small>SUPER ADMIN</small>
-                        </div>
-                    </div>
-
-                </div>
-
-            </header>
-
-
-            <!-- OVERVIEW PAGE -->
-            <section id="page-overview" class="page-section">
-
-                <div class="welcome-banner">
-
-                    <div>
-                        <span class="welcome-label">CONTROL CENTER</span>
-                        <h1>Welcome to HUKUM</h1>
-                        <p>Manage your Discord bot system from one place.</p>
-                    </div>
-
-                    <div class="welcome-symbol">H</div>
-
-                </div>
-
-
-                <div class="section-heading">
-                    <div>
-                        <h2>System Overview</h2>
-                        <p>Live dashboard statistics</p>
-                    </div>
-
-                    <button id="refreshOverview" class="secondary-button">
-                        ↻ Refresh
-                    </button>
-                </div>
-
-
-                <div class="stats-grid">
-
-                    <article class="stat-card">
-                        <div class="stat-top">
-                            <span>Total Bots</span>
-                            <span class="stat-icon">◉</span>
-                        </div>
-                        <h2 id="totalBots">0</h2>
-                        <p>Registered bots</p>
-                    </article>
-
-                    <article class="stat-card">
-                        <div class="stat-top">
-                            <span>Online Bots</span>
-                            <span class="stat-icon green">●</span>
-                        </div>
-                        <h2 id="onlineBots">0</h2>
-                        <p>Currently connected</p>
-                    </article>
-
-                    <article class="stat-card">
-                        <div class="stat-top">
-                            <span>Offline Bots</span>
-                            <span class="stat-icon red">○</span>
-                        </div>
-                        <h2 id="offlineBots">0</h2>
-                        <p>Not running</p>
-                    </article>
-
-                    <article class="stat-card">
-                        <div class="stat-top">
-                            <span>Activity Logs</span>
-                            <span class="stat-icon">▤</span>
-                        </div>
-                        <h2 id="totalLogs">0</h2>
-                        <p>Recorded activities</p>
-                    </article>
-
-                </div>
-
-
-                <div class="content-card">
-
-                    <div class="card-heading">
-                        <div>
-                            <h2>Quick Actions</h2>
-                            <p>Frequently used controls</p>
-                        </div>
-                    </div>
-
-                    <div class="quick-actions">
-
-                        <button class="quick-action" data-page="bots">
-                            <span>＋</span>
-                            <strong>Add New Bot</strong>
-                            <small>Register a Discord bot</small>
-                        </button>
-
-                        <button class="quick-action" data-page="logs">
-                            <span>▤</span>
-                            <strong>View Logs</strong>
-                            <small>Check recent activities</small>
-                        </button>
-
-                        <button class="quick-action" data-page="settings">
-                            <span>⚙</span>
-                            <strong>Settings</strong>
-                            <small>Manage preferences</small>
-                        </button>
-
-                    </div>
-
-                </div>
-
-
-                <div class="content-card">
-
-                    <div class="card-heading">
-                        <div>
-                            <h2>Recent Activity</h2>
-                            <p>Latest system events</p>
-                        </div>
-
-                        <button class="text-button" data-page="logs">
-                            View all →
-                        </button>
-                    </div>
-
-                    <div id="recentLogs" class="recent-logs">
-                        <p class="empty-state">Loading activities...</p>
-                    </div>
-
-                </div>
-
-            </section>
-
-
-            <!-- BOT MANAGER PAGE -->
-            <section id="page-bots" class="page-section hidden">
-
-                <div class="section-heading">
-
-                    <div>
-                        <h2>Bot Manager</h2>
-                        <p>Register and manage your Discord bots</p>
-                    </div>
-
-                    <button id="addBotButton" class="primary-button">
-                        ＋ Add Bot
-                    </button>
-
-                </div>
-
-
-                <div id="addBotPanel" class="content-card hidden">
-
-                    <div class="card-heading">
-                        <div>
-                            <h2>Add Discord Bot</h2>
-                            <p>Enter your bot details</p>
-                        </div>
-
-                        <button id="closeBotPanel" class="close-button">
-                            ×
-                        </button>
-                    </div>
-
-                    <form id="addBotForm">
-
-                        <div class="form-group">
-                            <label for="botName">BOT NAME</label>
-                            <input
-                                id="botName"
-                                type="text"
-                                placeholder="Example: BIG DADDY"
-                                maxlength="60"
-                                required
-                            >
-                        </div>
-
-                        <div class="form-group">
-                            <label for="botToken">BOT TOKEN</label>
-                            <input
-                                id="botToken"
-                                type="password"
-                                placeholder="Enter Discord bot token"
-                                required
-                            >
-                        </div>
-
-                        <p id="botFormMessage" class="form-message"></p>
-
-                        <button type="submit" class="primary-button">
-                            Save Bot
-                        </button>
-
-                    </form>
-
-                </div>
-
-
-                <div class="content-card">
-
-                    <div class="card-heading">
-                        <div>
-                            <h2>Registered Bots</h2>
-                            <p>Your Discord bot collection</p>
-                        </div>
-
-                        <button id="refreshBots" class="secondary-button">
-                            ↻ Refresh
-                        </button>
-                    </div>
-
-                    <div id="botList" class="bot-list">
-                        <p class="empty-state">Loading bots...</p>
-                    </div>
-
-                </div>
-
-            </section>
-
-
-            <!-- LOGS PAGE -->
-            <section id="page-logs" class="page-section hidden">
-
-                <div class="section-heading">
-                    <div>
-                        <h2>Activity Logs</h2>
-                        <p>Monitor dashboard activity</p>
-                    </div>
-
-                    <button id="refreshLogs" class="secondary-button">
-                        ↻ Refresh
-                    </button>
-                </div>
-
-                <div class="content-card">
-
-                    <div id="logsList" class="logs-list">
-                        <p class="empty-state">Loading logs...</p>
-                    </div>
-
-                </div>
-
-            </section>
-
-
-            <!-- SETTINGS PAGE -->
-            <section id="page-settings" class="page-section hidden">
-
-                <div class="section-heading">
-                    <div>
-                        <h2>Settings</h2>
-                        <p>Dashboard information and preferences</p>
-                    </div>
-                </div>
-
-                <div class="content-card">
-
-                    <div class="card-heading">
-                        <div>
-                            <h2>System Information</h2>
-                            <p>HUKUM dashboard configuration</p>
-                        </div>
-                    </div>
-
-                    <div class="settings-list">
-
-                        <div class="setting-row">
-                            <div>
-                                <strong>Application</strong>
-                                <p>HUKUM DASHBOARD</p>
-                            </div>
-                            <span class="setting-value">V2.0</span>
-                        </div>
-
-                        <div class="setting-row">
-                            <div>
-                                <strong>Brand</strong>
-                                <p>BIG DADDY SYSTEM</p>
-                            </div>
-                            <span class="setting-value">ACTIVE</span>
-                        </div>
-
-                        <div class="setting-row">
-                            <div>
-                                <strong>Database</strong>
-                                <p>SQLite</p>
-                            </div>
-                            <span class="setting-value">CONNECTED</span>
-                        </div>
-
-                        <div class="setting-row">
-                            <div>
-                                <strong>Environment</strong>
-                                <p>Production</p>
-                            </div>
-                            <span class="setting-value">SERVER</span>
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </section>
-
-
-            <footer class="dashboard-footer">
-                HUKUM DASHBOARD © 2026 · BIG DADDY SYSTEM
-            </footer>
-
-        </section>
-
-    </main>
-
-
-    <!-- GLOBAL NOTIFICATION -->
-    <div id="toast" class="toast"></div>
-
-    <script src="/script.js"></script>
-
+  <script src="/script.js" defer></script>
 </body>
 </html>
