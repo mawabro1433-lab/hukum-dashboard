@@ -8,20 +8,20 @@ services:
     buildCommand: npm install
     startCommand: npm start
 
-    healthCheckPath: /healthz
+    healthCheckPath: /
 
     envVars:
       - key: NODE_ENV
         value: production
 
-      - key: ADMIN_USERNAME
-        value: HUKUM
-
       - key: SESSION_SECRET
         generateValue: true
 
-      - key: ADMIN_PASSWORD
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+
+      - key: ADMIN_USERNAME
         sync: false
 
-      - key: ENCRYPTION_KEY
+      - key: ADMIN_PASSWORD
         sync: false
