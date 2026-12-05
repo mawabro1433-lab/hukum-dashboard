@@ -1,17 +1,17 @@
 
-const API = "/api";
+'use strict';
 
 const $ = (id) => document.getElementById(id);
 
 let currentUser = null;
-let dashboardData = {};
+let servers = [];
+let selectedGuild = null;
 
-// API REQUEST
 async function api(url, options = {}) {
-  const response = await fetch(API + url, {
-    credentials: "same-origin",
+  const response = await fetch(url, {
+    credentials: 'same-origin',
     headers: {
-      "Content-Type": "application/json",
+      'Content-Type': 'application/json',
       ...(options.headers || {})
     },
     ...options
@@ -20,468 +20,370 @@ async function api(url, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.error || data.message || "Request failed");
+    throw new Error(data.error || data.message || 'Request failed');
   }
 
   return data;
 }
 
-function showMessage(element, message, success = false) {
+function showMessage(id, message, success = false) {
+  const element = $(id);
   if (!element) return;
+
   element.textContent = message;
-  element.style.color = success ? "#55e69b" : "#ff7777";
+  element.style.color = success ? '#4ade80' : '#ff668a';
 }
 
-function getRole() {
-  return String(currentUser?.role || "user").toLowerCase();
+function showDashboard(user) {
+  currentUser = user;
+
+  $('loginPage').hidden = true;
+  $('dashboardPage').hidden = false;
+
+  const username = user.username || user.name || 'User';
+  const role = String(user.role || 'user').toUpperCase();
+
+  $('displayUsername').textContent = username;
+  $('displayRole').textContent = role;
+  $('accountName').textContent = username;
+  $('accountRole').textContent = role;
+  $('roleCard').textContent = role;
+
+  document.querySelectorAll('.admin-only').forEach(element => {
+    element.hidden = !['ADMIN', 'OWNER'].includes(role);
+  });
+
+  loadServers();
 }
 
-function isAdmin() {
-  return getRole() === "admin";
+function showLogin() {
+  currentUser = null;
+  $('dashboardPage').hidden = true;
+  $('loginPage').hidden = false;
 }
 
-function isReseller() {
-  return getRole() === "reseller";
+async function checkSession() {
+  try {
+    const data = await api('/api/auth/me');
+    showDashboard(data.user || data);
+  } catch {
+    showLogin();
+  }
 }
 
-// LOGIN
-async function login(username, password) {
-  const button = $("loginBtn");
+/* LOGIN */
+
+$('loginForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+
+  const button = $('loginBtn');
   button.disabled = true;
-  button.textContent = "PLEASE WAIT...";
+  button.textContent = 'LOGGING IN...';
 
   try {
-    const result = await api("/login", {
-      method: "POST",
-      body: JSON.stringify({ username, password })
+    const data = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: $('username').value.trim(),
+        password: $('password').value
+      })
     });
 
-    currentUser = result.user || result.account;
-
-    if (!currentUser) {
-      throw new Error("Invalid login response");
-    }
-
-    await openDashboard();
+    showDashboard(data.user || data);
   } catch (error) {
-    showMessage($("loginMessage"), error.message);
+    showMessage('loginError', error.message);
   } finally {
     button.disabled = false;
-    button.innerHTML = 'SIGN IN <span>→</span>';
-  }
-}
-
-// LOGOUT
-async function logout() {
-  try {
-    await api("/logout", { method: "POST" });
-  } catch (error) {
-    console.error(error);
-  }
-
-  currentUser = null;
-  dashboardData = {};
-
-  $("dashboardPage").hidden = true;
-  $("loginPage").hidden = false;
-  $("password").value = "";
-}
-
-// OPEN DASHBOARD
-async function openDashboard() {
-  $("loginPage").hidden = true;
-  $("dashboardPage").hidden = false;
-
-  const username = currentUser.username || "Account";
-  const role = getRole().toUpperCase();
-
-  $("sidebarUsername").textContent = username;
-  $("topUsername").textContent = username;
-  $("sidebarRole").textContent = role;
-  $("accountRole").textContent = role;
-
-  if ($("settingsUsername")) {
-    $("settingsUsername").textContent = username;
-    $("settingsRole").textContent = role;
-  }
-
-  // Role based navigation
-  document.querySelectorAll(".admin-menu").forEach(item => {
-    item.style.display = isAdmin() ? "" : "none";
-  });
-
-  document.querySelectorAll(".nav-btn").forEach(button => {
-    const page = button.dataset.page;
-
-    if (["users", "resellers", "settings"].includes(page)) {
-      button.style.display = isAdmin() ? "" : "none";
-    }
-  });
-
-  await loadDashboard();
-  showPage("overview");
-}
-
-// DASHBOARD DATA
-async function loadDashboard() {
-  try {
-    dashboardData = await api("/dashboard");
-
-    $("totalBots").textContent = dashboardData.totalBots ?? 0;
-    $("totalServers").textContent = dashboardData.totalServers ?? 0;
-    $("totalUsers").textContent = dashboardData.totalUsers ?? 0;
-    $("totalResellers").textContent = dashboardData.totalResellers ?? 0;
-
-    await loadBots();
-  } catch (error) {
-    console.error("Dashboard:", error);
-  }
-}
-
-// PAGE NAVIGATION
-function showPage(page) {
-  const section = $(page);
-
-  if (!section) return;
-
-  document.querySelectorAll(".page-section").forEach(item => {
-    item.hidden = true;
-  });
-
-  section.hidden = false;
-
-  document.querySelectorAll(".nav-btn").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.page === page
-    );
-  });
-
-  const titles = {
-    overview: "Dashboard",
-    bots: "Bot Management",
-    tokens: "Bot Tokens",
-    servers: "Discord Servers",
-    music: "Music Control",
-    announcement: "Announcements",
-    users: "User Management",
-    resellers: "Reseller Management",
-    settings: "Settings"
-  };
-
-  $("pageTitle").textContent = titles[page] || "Dashboard";
-
-  $("sidebar").classList.remove("open");
-
-  if (page === "servers") loadServers();
-  if (page === "tokens") loadTokens();
-  if (page === "users" && isAdmin()) loadUsers();
-  if (page === "resellers" && isAdmin()) loadResellers();
-}
-
-// BOT LIST
-async function loadBots() {
-  try {
-    const result = await api("/bots");
-    const bots = result.bots || [];
-
-    $("botList").innerHTML = "";
-
-    if (!bots.length) {
-      $("botList").textContent = "No bots added yet.";
-      return;
-    }
-
-    bots.forEach(bot => {
-      const card = document.createElement("div");
-      card.className = "info-row";
-
-      const name = document.createElement("strong");
-      name.textContent = bot.name || "Discord Bot";
-
-      const status = document.createElement("span");
-      status.textContent = bot.status || "Unknown";
-
-      card.append(name, status);
-      $("botList").appendChild(card);
-    });
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-// TOKEN MANAGEMENT
-async function loadTokens() {
-  try {
-    const result = await api("/tokens");
-    const tokens = result.tokens || [];
-
-    $("tokenList").innerHTML = "";
-
-    if (!tokens.length) {
-      $("tokenList").textContent = "No bot tokens registered.";
-      return;
-    }
-
-    tokens.forEach(token => {
-      const item = document.createElement("div");
-      item.className = "info-row";
-
-      const name = document.createElement("strong");
-      name.textContent = token.name || "Bot";
-
-      const status = document.createElement("span");
-      status.textContent = token.status || "Saved";
-
-      item.append(name, status);
-      $("tokenList").appendChild(item);
-    });
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-$("tokenForm").addEventListener("submit", async event => {
-  event.preventDefault();
-
-  const name = $("botName").value.trim();
-  const token = $("botToken").value.trim();
-
-  if (!name || !token) return;
-
-  try {
-    await api("/tokens", {
-      method: "POST",
-      body: JSON.stringify({ name, token })
-    });
-
-    $("botToken").value = "";
-    $("botName").value = "";
-
-    alert("Bot token saved securely.");
-    await loadTokens();
-    await loadDashboard();
-  } catch (error) {
-    alert(error.message);
+    button.textContent = 'LOGIN TO DASHBOARD';
   }
 });
 
-// SERVER MANAGEMENT
+/* LOGOUT */
+
+$('logoutBtn').addEventListener('click', async () => {
+  try {
+    await api('/api/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+  } catch (error) {
+    console.error(error);
+  }
+
+  showLogin();
+});
+
+/* NAVIGATION */
+
+document.querySelectorAll('.nav-btn').forEach(button => {
+  button.addEventListener('click', () => {
+    const section = button.dataset.section;
+
+    document.querySelectorAll('.nav-btn').forEach(item => {
+      item.classList.remove('active');
+    });
+
+    button.classList.add('active');
+
+    document.querySelectorAll('.page-section').forEach(page => {
+      page.hidden = page.id !== section;
+    });
+
+    const title = button.textContent.trim();
+    $('pageTitle').textContent = title;
+  });
+});
+
+/* SERVER LOADING */
+
 async function loadServers() {
   try {
-    const result = await api("/servers");
-    const servers = result.servers || [];
+    const data = await api('/api/discord/guilds');
+    servers = data.guilds || data.servers || [];
 
-    const select = $("serverSelect");
-    select.innerHTML = '<option value="">Select Server</option>';
+    $('serverCount').textContent = servers.length;
+    $('botCount').textContent = data.botCount ?? 1;
+
+    const list = $('serverList');
+    list.replaceChildren();
+
+    if (!servers.length) {
+      list.textContent = 'No Discord servers available.';
+    }
+
+    const selects = [
+      'voiceGuild',
+      'musicGuild',
+      'announceGuild'
+    ];
+
+    selects.forEach(id => {
+      const select = $(id);
+      select.replaceChildren();
+
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Select Server';
+      select.appendChild(placeholder);
+
+      servers.forEach(server => {
+        const option = document.createElement('option');
+        option.value = server.id;
+        option.textContent = server.name;
+        select.appendChild(option);
+      });
+    });
 
     servers.forEach(server => {
-      const option = document.createElement("option");
-      option.value = server.id;
-      option.textContent = server.name;
-      select.appendChild(option);
+      const item = document.createElement('div');
+      item.className = 'panel';
+      item.textContent = server.name;
+      list.appendChild(item);
     });
+
+  } catch (error) {
+    $('serverList').textContent = error.message;
+  }
+}
+
+$('refreshServers').addEventListener('click', loadServers);
+
+/* CHANNEL LOADING */
+
+async function loadChannels(guildId, targetId, type) {
+  const select = $(targetId);
+
+  select.replaceChildren();
+
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Select Channel';
+  select.appendChild(placeholder);
+
+  if (!guildId) return;
+
+  try {
+    const data = await api(
+      `/api/discord/guilds/${encodeURIComponent(guildId)}/channels`
+    );
+
+    const channels = data.channels || [];
+
+    channels
+      .filter(channel => !type || channel.type === type)
+      .forEach(channel => {
+        const option = document.createElement('option');
+        option.value = channel.id;
+        option.textContent = channel.name;
+        select.appendChild(option);
+      });
 
   } catch (error) {
     console.error(error);
   }
 }
 
-// VOICE CHANNELS
-$("serverSelect").addEventListener("change", async event => {
-  const serverId = event.target.value;
-  const container = $("voiceChannels");
+$('voiceGuild').addEventListener('change', event => {
+  loadChannels(event.target.value, 'voiceChannel', 'voice');
+});
 
-  container.innerHTML = "";
+$('musicGuild').addEventListener('change', event => {
+  loadChannels(event.target.value, 'musicChannel', 'voice');
+});
 
-  if (!serverId) return;
+$('announceGuild').addEventListener('change', event => {
+  loadChannels(event.target.value, 'announceChannel', 'text');
+});
 
+/* VOICE CONTROL */
+
+$('joinVoice').addEventListener('click', async () => {
   try {
-    const result = await api(
-      "/servers/" + encodeURIComponent(serverId) + "/channels"
-    );
-
-    (result.channels || []).forEach(channel => {
-      const item = document.createElement("div");
-      item.className = "info-row";
-
-      const name = document.createElement("span");
-      name.textContent = channel.name;
-
-      const join = document.createElement("button");
-      join.textContent = "JOIN";
-      join.onclick = () => voiceAction("join", serverId, channel.id);
-
-      const leave = document.createElement("button");
-      leave.textContent = "LEAVE";
-      leave.onclick = () => voiceAction("leave", serverId, channel.id);
-
-      item.append(name, join, leave);
-      container.appendChild(item);
+    await api('/api/voice/join', {
+      method: 'POST',
+      body: JSON.stringify({
+        guildId: $('voiceGuild').value,
+        channelId: $('voiceChannel').value
+      })
     });
 
+    $('voiceStatus').textContent = 'Connection request sent';
   } catch (error) {
-    alert(error.message);
+    $('voiceStatus').textContent = error.message;
   }
 });
 
-async function voiceAction(action, serverId, channelId) {
+$('leaveVoice').addEventListener('click', async () => {
   try {
-    await api("/voice/" + action, {
-      method: "POST",
-      body: JSON.stringify({ serverId, channelId })
+    await api('/api/voice/leave', {
+      method: 'POST',
+      body: JSON.stringify({
+        guildId: $('voiceGuild').value
+      })
     });
 
-    alert("Voice action completed.");
+    $('voiceStatus').textContent = 'Disconnected';
   } catch (error) {
-    alert(error.message);
+    $('voiceStatus').textContent = error.message;
   }
-}
+});
 
-// MUSIC CONTROLS
+/* MUSIC */
+
+$('musicVolume').addEventListener('input', event => {
+  $('volumeValue').textContent = `${event.target.value}%`;
+});
+
 async function musicAction(action) {
-  const botId = dashboardData.selectedBotId;
-
   try {
-    await api("/music/" + action, {
-      method: "POST",
+    const guildId = $('musicGuild').value;
+    const channelId = $('musicChannel').value;
+
+    await api(`/api/music/${action}`, {
+      method: 'POST',
       body: JSON.stringify({
-        botId,
-        url: $("musicUrl").value.trim(),
-        volume: Number($("volume").value)
+        guildId,
+        channelId,
+        url: $('musicUrl').value.trim(),
+        volume: Number($('musicVolume').value)
       })
     });
 
+    $('musicStatus').textContent = `${action.toUpperCase()} request successful`;
   } catch (error) {
-    alert(error.message);
+    $('musicStatus').textContent = error.message;
   }
 }
 
-$("playBtn").onclick = () => musicAction("play");
-$("pauseBtn").onclick = () => musicAction("pause");
-$("resumeBtn").onclick = () => musicAction("resume");
-$("stopBtn").onclick = () => musicAction("stop");
+$('playMusic').addEventListener('click', () => musicAction('play'));
+$('pauseMusic').addEventListener('click', () => musicAction('pause'));
+$('resumeMusic').addEventListener('click', () => musicAction('resume'));
+$('stopMusic').addEventListener('click', () => musicAction('stop'));
 
-$("volume").addEventListener("input", event => {
-  $("volumeValue").textContent = event.target.value + "%";
-});
+/* ANNOUNCEMENTS */
 
-// ANNOUNCEMENT
-$("announcementForm").addEventListener("submit", async event => {
-  event.preventDefault();
+$('sendAnnouncement').addEventListener('click', async () => {
+  const message = $('announceMessage').value.trim();
+
+  if (!message) {
+    showMessage('announceStatus', 'Enter announcement message');
+    return;
+  }
 
   try {
-    await api("/announcement", {
-      method: "POST",
+    await api('/api/announcements/send', {
+      method: 'POST',
       body: JSON.stringify({
-        serverId: $("announcementServer").value,
-        channelId: $("announcementChannel").value,
-        message: $("announcementMessage").value.trim()
+        guildId: $('announceGuild').value,
+        channelId: $('announceChannel').value,
+        message,
+        mention: $('announceRole').value
       })
     });
 
-    alert("Announcement sent.");
-    $("announcementMessage").value = "";
+    showMessage('announceStatus', 'Announcement sent successfully', true);
+    $('announceMessage').value = '';
 
   } catch (error) {
-    alert(error.message);
+    showMessage('announceStatus', error.message);
   }
 });
 
-// USER MANAGEMENT
-async function loadUsers() {
-  if (!isAdmin()) return;
+/* USER MANAGEMENT */
 
+$('createUser').addEventListener('click', async () => {
   try {
-    const result = await api("/admin/users");
-    const list = $("userList");
+    const username = $('newUsername').value.trim();
+    const password = $('newPassword').value;
+    const role = $('newRole').value;
 
-    list.innerHTML = "";
+    if (!username || !password) {
+      throw new Error('Enter username and password');
+    }
 
-    (result.users || []).forEach(user => {
-      const item = document.createElement("div");
-      item.className = "info-row";
+    await api('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, role })
+    });
 
-      const name = document.createElement("strong");
+    showMessage('createUserStatus', 'Account created successfully', true);
+
+    $('newUsername').value = '';
+    $('newPassword').value = '';
+
+    loadUsers();
+
+  } catch (error) {
+    showMessage('createUserStatus', error.message);
+  }
+});
+
+async function loadUsers() {
+  try {
+    const data = await api('/api/admin/users');
+    const list = $('userList');
+
+    list.replaceChildren();
+
+    (data.users || []).forEach(user => {
+      const item = document.createElement('div');
+      item.className = 'panel';
+
+      const name = document.createElement('strong');
       name.textContent = user.username;
 
-      const role = document.createElement("span");
-      role.textContent = user.role;
+      const role = document.createElement('p');
+      role.textContent = `Role: ${user.role}`;
 
       item.append(name, role);
       list.appendChild(item);
     });
+
   } catch (error) {
-    console.error(error);
+    $('userList').textContent = error.message;
   }
 }
 
-// RESELLER MANAGEMENT
-async function loadResellers() {
-  if (!isAdmin()) return;
-
-  try {
-    const result = await api("/admin/resellers");
-    const list = $("resellerList");
-
-    list.innerHTML = "";
-
-    (result.resellers || []).forEach(reseller => {
-      const item = document.createElement("div");
-      item.className = "info-row";
-
-      const name = document.createElement("strong");
-      name.textContent = reseller.username;
-
-      const limit = document.createElement("span");
-      limit.textContent = "Limit: " + (reseller.limit ?? 0);
-
-      item.append(name, limit);
-      list.appendChild(item);
-    });
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-// SIDEBAR BUTTONS
-document.querySelectorAll("[data-page]").forEach(button => {
-  button.addEventListener("click", () => {
-    showPage(button.dataset.page);
-  });
-});
-
-// MOBILE MENU
-$("menuToggle").addEventListener("click", () => {
-  $("sidebar").classList.toggle("open");
-});
-
-// LOGOUT BUTTON
-$("logoutBtn").addEventListener("click", logout);
-
-// LOGIN FORM
-$("loginForm").addEventListener("submit", event => {
-  event.preventDefault();
-
-  login(
-    $("username").value.trim(),
-    $("password").value
-  );
-});
-
-// CHECK EXISTING SESSION
-async function checkSession() {
-  try {
-    const result = await api("/me");
-    currentUser = result.user || result.account;
-
-    if (currentUser) {
-      await openDashboard();
-    }
-  } catch (error) {
-    $("loginPage").hidden = false;
-    $("dashboardPage").hidden = true;
-  }
-}
+/* START */
 
 checkSession();
