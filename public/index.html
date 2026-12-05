@@ -2,289 +2,314 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#090711">
-  <title>HUKUM DASHBOARD | BIG DADDY SYSTEM</title>
-  <link rel="stylesheet" href="/style.css">
-  <script src="/socket.io/socket.io.js" defer></script>
-  <script src="/script.js" defer></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#09090f">
+<title>HUKUM | BIG DADDY SYSTEM</title>
+<style>
+:root{
+--bg:#09090f;--panel:#11111c;--panel2:#171725;
+--border:#29293a;--gold:#d6ae61;--text:#f4f2ed;
+--muted:#89899d;--green:#35ce91;--red:#f16c75;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+font-family:Arial,sans-serif}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+.hidden,[hidden]{display:none!important}
+.login-page{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login-card{width:100%;max-width:410px;background:var(--panel);
+border:1px solid var(--border);border-radius:18px;padding:35px}
+.logo{width:65px;height:65px;border:2px solid var(--gold);
+color:var(--gold);display:grid;place-items:center;font-size:38px;
+font-weight:900;margin:auto;border-radius:16px}
+.login-card h1{text-align:center;letter-spacing:4px;margin-bottom:5px}
+.login-card>p{text-align:center;color:var(--gold);font-size:12px}
+label{display:block;font-size:12px;color:var(--muted);
+margin:15px 0 7px}
+input,select,textarea{width:100%;background:#0b0b13;color:white;
+border:1px solid var(--border);border-radius:8px;padding:12px;
+outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--gold)}
+button.primary,.primary{background:var(--gold);color:#111;
+border:0;border-radius:8px;padding:12px 17px;font-weight:bold}
+.login-card button{width:100%;margin-top:20px}
+.error{color:var(--red);font-size:13px}
+.dashboard{min-height:100vh}
+.sidebar{width:250px;background:#0d0d16;border-right:1px solid var(--border);
+position:fixed;inset:0 auto 0 0;padding:20px;display:flex;
+flex-direction:column;z-index:5}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:28px}
+.brand-logo{width:43px;height:43px;border:1px solid var(--gold);
+color:var(--gold);display:grid;place-items:center;font-size:26px;
+font-weight:bold;border-radius:10px}
+.brand h2{font-size:16px;margin:0;letter-spacing:2px}
+.brand small,.user-info small{color:var(--muted);font-size:10px}
+.user-info{display:flex;gap:12px;align-items:center;
+background:var(--panel);padding:13px;border-radius:10px}
+.avatar{background:var(--gold);color:#111;width:36px;height:36px;
+display:grid;place-items:center;border-radius:50%;font-weight:bold}
+.menu-label{font-size:10px;color:var(--muted);margin-top:28px}
+nav{display:grid;gap:6px}
+.nav-btn{background:transparent;color:#aaaabd;text-align:left;
+border:0;padding:13px;border-radius:8px}
+.nav-btn:hover,.nav-btn.active{background:#242131;color:var(--gold)}
+.sidebar-bottom{margin-top:auto}
+.sidebar-bottom p{font-size:11px;color:var(--green)}
+.logout{width:100%;padding:12px;background:#28191d;
+color:#ff8990;border:1px solid #573039;border-radius:8px}
+.main{margin-left:250px;padding:25px 30px;min-height:100vh}
+.topbar{display:flex;align-items:center;justify-content:space-between;
+gap:15px;margin-bottom:30px}
+.topbar h1{margin:0;font-size:25px}
+.topbar p{color:var(--muted);font-size:12px}
+.live{color:var(--green);font-size:12px}
+.page-section{max-width:1500px}
+.page-section h2{font-size:19px;margin:0 0 20px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+gap:15px;margin-bottom:22px}
+.card,.panel{background:var(--panel);border:1px solid var(--border);
+border-radius:12px;padding:19px;margin-bottom:17px}
+.card small{color:var(--muted);font-size:11px}
+.card h2{font-size:29px;margin:12px 0 4px;color:var(--gold)}
+.panel h3{margin:0 0 15px;font-size:16px}
+.panel p{color:var(--muted);font-size:13px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.btn{border:1px solid var(--border);background:var(--panel2);
+color:white;padding:9px 12px;border-radius:7px;font-size:12px}
+.btn:hover{border-color:var(--gold)}
+.btn.green{color:var(--green)}
+.btn.red{color:var(--red)}
+.btn.gold{color:var(--gold)}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:650px}
+th,td{text-align:left;padding:13px 10px;border-bottom:1px solid var(--border);
+font-size:12px}
+th{color:var(--muted);font-weight:normal}
+td{color:#e4e2ed}
+.status{padding:5px 9px;border-radius:20px;font-size:10px;
+background:#182c25;color:var(--green)}
+.status.offline{background:#302027;color:#f18a91}
+.status.hold{background:#302a1c;color:var(--gold)}
+.badge{color:var(--gold);font-size:11px}
+.empty{padding:25px;text-align:center;color:var(--muted)}
+.notice{padding:12px;border:1px solid var(--border);
+border-radius:8px;color:var(--muted);font-size:12px}
+footer{text-align:center;color:var(--muted);font-size:11px;
+padding:35px 0}
+.mobile-menu{display:none}
+.check-row{display:flex;gap:9px;align-items:center;margin:12px 0}
+.check-row input{width:auto}
+.check-row label{margin:0}
+textarea{resize:vertical}
+@media(max-width:900px){
+.sidebar{width:220px}
+.main{margin-left:220px;padding:20px}
+.stats{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:650px){
+.sidebar{transform:translateX(-100%);width:260px;
+transition:.2s}
+.sidebar.open{transform:translateX(0)}
+.main{margin-left:0;padding:16px}
+.mobile-menu{display:block}
+.topbar{align-items:flex-start}
+.topbar h1{font-size:21px}
+.stats{gap:9px}
+.card{padding:13px}
+.card h2{font-size:23px}
+.grid2,.form-grid{grid-template-columns:1fr}
+}
+</style>
+<script src="/socket.io/socket.io.js" defer></script>
+<script src="/script.js" defer></script>
 </head>
 <body>
 
-<div id="loginScreen" class="login-screen">
-  <div class="login-card">
-    <div class="brand-logo">H</div>
-    <h1>HUKUM <span>DASHBOARD</span></h1>
-    <p class="subtitle">BIG DADDY SYSTEM</p>
+<div id="loginPage" class="login-page">
+ <form id="loginForm" class="login-card">
+  <div class="logo">H</div>
+  <h1>BIG DADDY</h1>
+  <p>H U K U M &nbsp; S Y S T E M</p>
+  <label>USERNAME</label>
+  <input id="username" autocomplete="username" required>
+  <label>PASSWORD</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <p id="loginError" class="error"></p>
+  <button class="primary" id="loginBtn">LOGIN TO DASHBOARD</button>
+  <p>SECURE ADMINISTRATION PORTAL</p>
+ </form>
+</div>
 
-    <form id="loginForm">
-      <label>USERNAME</label>
-      <input id="username" type="text" placeholder="Enter username"
-        autocomplete="username" required>
+<div id="dashboardPage" class="dashboard" hidden>
 
-      <label>PASSWORD</label>
-      <input id="password" type="password" placeholder="Enter password"
-        autocomplete="current-password" required>
+<aside class="sidebar" id="sidebar">
+ <div class="brand">
+  <div class="brand-logo">H</div>
+  <div><h2>BIG DADDY</h2><small>HUKUM SYSTEM</small></div>
+ </div>
 
-      <button id="loginButton" type="submit">
-        <span>LOGIN TO DASHBOARD</span>
-      </button>
-    </form>
+ <div class="user-info">
+  <div class="avatar">H</div>
+  <div><strong id="displayUsername">Admin</strong><br>
+  <small id="displayRole">ADMIN</small></div>
+ </div>
 
-    <div id="loginFeedback" class="login-feedback" role="status"
-      aria-live="polite">
-      <div id="feedbackIcon" class="feedback-icon"></div>
-      <div id="feedbackText"></div>
-    </div>
+ <p class="menu-label">MANAGEMENT</p>
+ <nav>
+  <button class="nav-btn active" data-page="overview">◈ Overview</button>
+  <button class="nav-btn" data-page="bots">◈ Bot Manager</button>
+  <button class="nav-btn" data-page="accounts">◈ Accounts</button>
+  <button class="nav-btn admin-only" data-page="permissions">◈ Permissions</button>
+  <button class="nav-btn admin-only" data-page="logs">◈ Activity Logs</button>
+  <button class="nav-btn admin-only" data-page="settings">◈ Settings</button>
+  <button class="nav-btn" data-page="voice">◈ Voice Control</button>
+  <button class="nav-btn" data-page="music">◈ Music Player</button>
+ </nav>
 
-    <p class="login-footer">SECURE ADMIN CONTROL SYSTEM</p>
+ <div class="sidebar-bottom">
+  <p>● SYSTEM ONLINE</p>
+  <small>HUKUM DASHBOARD v2.0</small>
+  <br><br>
+  <button id="logoutBtn" class="logout">LOGOUT ↗</button>
+ </div>
+</aside>
+
+<main class="main">
+ <header class="topbar">
+  <div>
+   <button class="btn mobile-menu" id="menuBtn">☰</button>
+   <h1 id="pageTitle">Overview</h1>
+   <p>BIG DADDY SYSTEM MANAGEMENT</p>
   </div>
+  <div class="live">● LIVE SYSTEM</div>
+ </header>
+
+<section id="overview" class="page-section">
+ <h2>System Overview</h2>
+ <div class="stats">
+  <div class="card"><small>TOTAL ACCOUNTS</small><h2 id="totalAccounts">0</h2></div>
+  <div class="card"><small>TOTAL BOTS</small><h2 id="totalBots">0</h2></div>
+  <div class="card"><small>ONLINE BOTS</small><h2 id="onlineBots">0</h2></div>
+  <div class="card"><small>HELD ACCOUNTS</small><h2 id="heldAccounts">0</h2></div>
+ </div>
+ <div class="grid2">
+  <div class="panel">
+   <h3>Account Information</h3>
+   <p>Username: <strong id="infoUsername"></strong></p>
+   <p>Role: <strong id="infoRole"></strong></p>
+   <p>Status: <strong id="infoStatus"></strong></p>
+   <p>Token Limit: <strong id="infoLimit"></strong></p>
+  </div>
+  <div class="panel">
+   <h3>System Information</h3>
+   <p>Brand: BIG DADDY SYSTEM</p>
+   <p>Dashboard: HUKUM</p>
+   <p>Database: SQLite</p>
+   <p>Authentication: Secure Session</p>
+  </div>
+ </div>
+</section>
+
+<section id="bots" class="page-section" hidden>
+ <h2>Discord Bot Manager</h2>
+ <div class="panel">
+  <h3>Register New Bot</h3>
+  <div class="form-grid">
+   <div><label>BOT NAME</label><input id="botName" placeholder="Bot name"></div>
+   <div><label>BOT TOKEN</label><input id="botToken" type="password" placeholder="Bot token"></div>
+  </div>
+  <div class="actions"><button class="primary" id="addBot">ADD BOT</button></div>
+ </div>
+ <div class="panel">
+  <h3>Registered Bots</h3>
+  <button class="btn gold" id="refreshBots">↻ REFRESH</button>
+  <div id="botList" class="table-wrap"></div>
+ </div>
+</section>
+
+<section id="accounts" class="page-section" hidden>
+ <h2>Account Management</h2>
+ <div class="panel">
+  <h3>Create Account</h3>
+  <div class="form-grid">
+   <div><label>USERNAME</label><input id="newUsername"></div>
+   <div><label>PASSWORD (MIN 10 CHARACTERS)</label><input id="newPassword" type="password"></div>
+   <div><label>ROLE</label>
+    <select id="newRole">
+     <option value="user">User</option>
+     <option value="reseller">Reseller</option>
+     <option value="admin">Admin</option>
+    </select>
+   </div>
+   <div><label>TOKEN LIMIT (ADMIN ONLY)</label><input id="newLimit" type="number" min="0" max="100" value="0"></div>
+   <div><label>EXPIRY DATE (OPTIONAL)</label><input id="newExpiry" type="datetime-local"></div>
+  </div>
+  <div class="actions"><button class="primary" id="createAccount">CREATE ACCOUNT</button></div>
+  <p id="accountMessage"></p>
+ </div>
+ <div class="panel">
+  <h3>Registered Accounts</h3>
+  <div id="accountList" class="table-wrap"></div>
+ </div>
+</section>
+
+<section id="permissions" class="page-section" hidden>
+ <h2>Feature Permissions</h2>
+ <div class="panel">
+  <h3>Manage Account Permissions</h3>
+  <label>SELECT ACCOUNT</label>
+  <select id="permissionAccount"></select>
+  <div id="featureList"></div>
+  <button class="primary" id="savePermissions">SAVE PERMISSIONS</button>
+ </div>
+</section>
+
+<section id="logs" class="page-section" hidden>
+ <h2>Activity Logs</h2>
+ <div class="panel">
+  <button class="btn gold" id="refreshLogs">REFRESH LOGS</button>
+  <div id="logList" class="table-wrap"></div>
+ </div>
+</section>
+
+<section id="settings" class="page-section" hidden>
+ <h2>System Settings</h2>
+ <div class="panel">
+  <h3>Announcement Settings</h3>
+  <label>MAX ANNOUNCEMENT COUNT</label>
+  <input id="maxAnnouncement" type="number" min="1" max="1000">
+  <label>MINIMUM DELAY (SECONDS)</label>
+  <input id="minDelay" type="number" min="1" max="1000">
+  <br><br>
+  <button class="primary" id="saveSettings">SAVE SETTINGS</button>
+ </div>
+</section>
+
+<section id="voice" class="page-section" hidden>
+ <h2>Voice Control</h2>
+ <div class="panel">
+  <h3>Discord Voice Management</h3>
+  <p>Voice connection integration is not implemented in the current server.js.</p>
+  <div class="notice">This section will become functional after adding Discord voice support to the backend.</div>
+ </div>
+</section>
+
+<section id="music" class="page-section" hidden>
+ <h2>Music Player</h2>
+ <div class="panel">
+  <h3>Music Control Center</h3>
+  <p>Music playback is not implemented in the current backend.</p>
+  <div class="notice">Audio upload currently receives files but does not play them in a Discord voice channel.</div>
+ </div>
+</section>
+
+<footer>BIG DADDY SYSTEM © 2026 · HUKUM DASHBOARD</footer>
+</main>
 </div>
-
-<div id="dashboard" class="dashboard hidden">
-
-  <aside class="sidebar" id="sidebar">
-    <div class="sidebar-brand">
-      <div class="small-logo">H</div>
-      <div>
-        <strong>HUKUM</strong>
-        <small>BIG DADDY SYSTEM</small>
-      </div>
-    </div>
-
-    <div class="nav-heading">MAIN MENU</div>
-
-    <nav id="navigation">
-      <button class="nav-item active" data-page="overview">Overview</button>
-      <button class="nav-item" data-page="bots">Bot Manager</button>
-      <button class="nav-item" data-page="tokens">Token Manager</button>
-      <button class="nav-item" data-page="accounts">All Accounts</button>
-      <button class="nav-item" data-page="admins">Admin Manager</button>
-      <button class="nav-item" data-page="resellers">Reseller Manager</button>
-      <button class="nav-item" data-page="users">User Manager</button>
-      <button class="nav-item" data-page="servers">Servers</button>
-      <button class="nav-item" data-page="voice">Voice Control</button>
-      <button class="nav-item" data-page="filters">Voice Filters</button>
-      <button class="nav-item" data-page="music">Music Player</button>
-      <button class="nav-item" data-page="announcements">Announcements</button>
-      <button class="nav-item" data-page="permissions">Feature Permissions</button>
-      <button class="nav-item" data-page="logs">Activity Logs</button>
-      <button class="nav-item" data-page="settings">Settings</button>
-      <button class="nav-item" data-page="master">Master Control</button>
-    </nav>
-
-    <div class="sidebar-bottom">
-      <div class="connection"><span></span> SYSTEM CONNECTED</div>
-      <button id="logoutButton" class="logout-button">LOG OUT</button>
-    </div>
-  </aside>
-
-  <main class="main-content">
-    <header class="topbar">
-      <button id="menuButton" class="menu-button">☰</button>
-      <div>
-        <h2 id="pageTitle">Overview</h2>
-        <p>HUKUM DASHBOARD / BIG DADDY SYSTEM</p>
-      </div>
-      <div class="profile">
-        <span id="accountName">Admin</span>
-        <span class="online-dot"></span>
-      </div>
-    </header>
-
-    <div id="pageContent" class="page-content">
-
-      <section id="overviewPage" class="page">
-        <div class="welcome">
-          <div>
-            <h1>WELCOME TO HUKUM</h1>
-            <p>Your central Discord bot management system.</p>
-          </div>
-          <button class="primary-button" id="refreshOverview">REFRESH</button>
-        </div>
-
-        <div class="stats-grid">
-          <div class="stat-card"><span>Total Accounts</span><strong id="totalAccounts">0</strong></div>
-          <div class="stat-card"><span>Total Admins</span><strong id="totalAdmins">0</strong></div>
-          <div class="stat-card"><span>Total Resellers</span><strong id="totalResellers">0</strong></div>
-          <div class="stat-card"><span>Total Users</span><strong id="totalUsers">0</strong></div>
-          <div class="stat-card"><span>Total Bot Entries</span><strong id="totalBots">0</strong></div>
-          <div class="stat-card"><span>Online Bots</span><strong id="onlineBots">0</strong></div>
-          <div class="stat-card"><span>Offline Bots</span><strong id="offlineBots">0</strong></div>
-          <div class="stat-card"><span>Held Accounts</span><strong id="heldAccounts">0</strong></div>
-          <div class="stat-card"><span>Held Bots</span><strong id="heldBots">0</strong></div>
-          <div class="stat-card"><span>Token Capacity</span><strong id="tokenCapacity">0</strong></div>
-        </div>
-      </section>
-
-      <section id="botsPage" class="page hidden">
-        <div class="section-header">
-          <h2>BOT MANAGER</h2>
-          <button class="primary-button" id="showBotForm">+ ADD BOT</button>
-        </div>
-
-        <form id="botForm" class="panel hidden">
-          <h3>Add Official Discord Bot</h3>
-          <label>Bot Name</label>
-          <input id="botName" required maxlength="50">
-          <label>Discord Bot Token</label>
-          <input id="botToken" type="password" required autocomplete="off">
-          <button class="primary-button">SAVE BOT</button>
-        </form>
-
-        <div id="botList" class="data-list"></div>
-      </section>
-
-      <section id="tokensPage" class="page hidden">
-        <h2>TOKEN MANAGER</h2>
-        <p>Saved tokens are encrypted on the backend and never displayed again.</p>
-        <div id="tokenUsage" class="panel">Loading token usage...</div>
-        <div id="tokenBotList" class="data-list"></div>
-      </section>
-
-      <section id="accountsPage" class="page hidden">
-        <div class="section-header">
-          <h2>ALL ACCOUNTS</h2>
-          <button class="primary-button" id="showAccountForm">+ CREATE ACCOUNT</button>
-        </div>
-        <input id="accountSearch" placeholder="Search accounts...">
-        <form id="accountForm" class="panel hidden">
-          <label>Username</label>
-          <input id="newUsername" required minlength="3">
-          <label>Password</label>
-          <input id="newPassword" type="password" required minlength="10">
-          <label>Account Type</label>
-          <select id="newRole">
-            <option value="user">User</option>
-            <option value="reseller">Reseller</option>
-            <option value="admin">Admin</option>
-          </select>
-          <label>Token Limit</label>
-          <input id="newLimit" type="number" min="0" max="100" value="0">
-          <button class="primary-button">CREATE ACCOUNT</button>
-        </form>
-        <div id="accountList" class="data-list"></div>
-      </section>
-
-      <section id="adminsPage" class="page hidden">
-        <h2>ADMIN MANAGER</h2>
-        <div id="adminList" class="data-list"></div>
-      </section>
-
-      <section id="resellersPage" class="page hidden">
-        <h2>RESELLER MANAGER</h2>
-        <div id="resellerList" class="data-list"></div>
-      </section>
-
-      <section id="usersPage" class="page hidden">
-        <h2>USER MANAGER</h2>
-        <div id="userList" class="data-list"></div>
-      </section>
-
-      <section id="serversPage" class="page hidden">
-        <h2>SERVER MANAGEMENT</h2>
-        <div class="panel">
-          <p>Server management requires a running official Discord bot with the necessary server permissions.</p>
-          <button class="secondary-button" id="refreshServers">REFRESH BOT CONNECTIONS</button>
-          <div id="serverList"></div>
-        </div>
-      </section>
-
-      <section id="voicePage" class="page hidden">
-        <h2>VOICE CONTROL</h2>
-        <div class="panel">
-          <p>Voice connection requires an authorized Discord voice integration.</p>
-          <label>Discord Server ID</label>
-          <input id="voiceGuild" placeholder="Server ID">
-          <label>Voice Channel ID</label>
-          <input id="voiceChannel" placeholder="Channel ID">
-          <label>Volume: <span id="volumeValue">50%</span></label>
-          <input id="volume" type="range" min="0" max="100" value="50">
-          <div class="button-row">
-            <button class="primary-button" id="joinVoice">JOIN</button>
-            <button class="secondary-button" id="leaveVoice">LEAVE</button>
-            <button class="secondary-button" id="resetVolume">RESET VOLUME</button>
-          </div>
-          <p id="voiceStatus">Not connected</p>
-        </div>
-      </section>
-
-      <section id="filtersPage" class="page hidden">
-        <h2>VOICE FILTERS</h2>
-        <div class="panel">
-          <p>Audio processing engine is not configured.</p>
-          <div id="filterList"></div>
-        </div>
-      </section>
-
-      <section id="musicPage" class="page hidden">
-        <h2>MUSIC PLAYER</h2>
-        <div class="panel">
-          <p>Music playback integration is not configured.</p>
-          <label>Song Name or Authorized Audio URL</label>
-          <input id="songInput" placeholder="Enter supported audio source">
-          <div class="button-row">
-            <button class="primary-button" id="playMusic">PLAY</button>
-            <button class="secondary-button" id="pauseMusic">PAUSE</button>
-            <button class="secondary-button" id="resumeMusic">RESUME</button>
-            <button class="secondary-button" id="stopMusic">STOP</button>
-          </div>
-          <p id="musicStatus">Playback unavailable</p>
-        </div>
-      </section>
-
-      <section id="announcementsPage" class="page hidden">
-        <h2>ANNOUNCEMENTS</h2>
-        <div class="panel">
-          <label>Announcement Message</label>
-          <textarea id="announcementMessage" maxlength="500"></textarea>
-          <label>Announcement Count</label>
-          <input id="announcementCount" type="number" min="1" max="5" value="1">
-          <label>Delay Between Announcements (seconds)</label>
-          <input id="announcementDelay" type="number" min="30" value="30">
-          <button class="primary-button" id="previewAnnouncement">PREVIEW</button>
-          <p id="announcementPreview"></p>
-          <p>Voice announcement playback requires a configured TTS integration.</p>
-        </div>
-      </section>
-
-      <section id="permissionsPage" class="page hidden">
-        <h2>FEATURE PERMISSIONS</h2>
-        <div id="permissionList" class="data-list"></div>
-      </section>
-
-      <section id="logsPage" class="page hidden">
-        <h2>ACTIVITY LOGS</h2>
-        <div id="logList" class="data-list"></div>
-      </section>
-
-      <section id="settingsPage" class="page hidden">
-        <h2>SETTINGS</h2>
-        <div class="panel">
-          <label>Maximum Announcement Count</label>
-          <input id="maxAnnouncementCount" type="number" min="1" max="1000" value="5">
-          <label>Minimum Announcement Delay</label>
-          <input id="minAnnouncementDelay" type="number" min="1" max="1000" value="30">
-          <button class="primary-button" id="saveSettings">SAVE SETTINGS</button>
-        </div>
-      </section>
-
-      <section id="masterPage" class="page hidden">
-        <h2>MASTER CONTROL</h2>
-        <div class="panel">
-          <p>Super Admin global control panel.</p>
-          <button class="primary-button" id="enableAll">ENABLE ALL FEATURES</button>
-          <button class="danger-button" id="disableAll">DISABLE ALL FEATURES</button>
-          <p>Individual account permissions can be configured in Feature Permissions.</p>
-        </div>
-      </section>
-
-    </div>
-  </main>
-</div>
-
-<div id="toast" class="toast" role="status"></div>
-
 </body>
 </html>
