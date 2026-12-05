@@ -4,471 +4,461 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#090711">
-  <meta name="description" content="HUKUM Premium Bot Management Dashboard">
+  <meta name="theme-color" content="#080710">
+
   <title>HUKUM | Control Center</title>
+
   <link rel="stylesheet" href="/style.css">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 </head>
 
 <body>
 
-<!-- LOGIN PAGE -->
+<!-- LOGIN -->
+
 <div id="loginPage" class="login-page">
-  <div class="login-background"></div>
 
-  <div class="login-box">
-    <div class="login-brand">
-      <div class="brand-icon">H</div>
-      <h1>HUKUM<span>.</span></h1>
-      <p>CONTROL CENTER</p>
-    </div>
+  <div class="login-card">
 
-    <div class="login-heading">
-      <h2>Welcome Back</h2>
-      <p>Sign in to access your dashboard.</p>
-    </div>
+    <div class="logo">H</div>
+
+    <h1>HUKUM</h1>
+    <p>ULTIMATE CONTROL CENTER</p>
 
     <form id="loginForm">
-      <div class="form-group">
-        <label>USERNAME</label>
-        <input
-          type="text"
-          id="username"
-          placeholder="Enter your username"
-          autocomplete="username"
-          required
-        >
-      </div>
 
-      <div class="form-group">
-        <label>PASSWORD</label>
-        <input
-          type="password"
-          id="password"
-          placeholder="Enter your password"
-          autocomplete="current-password"
-          required
-        >
-      </div>
+      <label>USERNAME</label>
+      <input
+        type="text"
+        id="username"
+        placeholder="Enter username"
+        autocomplete="username"
+        required
+      >
+
+      <label>PASSWORD</label>
+      <input
+        type="password"
+        id="password"
+        placeholder="Enter password"
+        autocomplete="current-password"
+        required
+      >
 
       <button type="submit" id="loginBtn">
-        SIGN IN <span>→</span>
+        LOGIN TO DASHBOARD
       </button>
 
-      <p id="loginMessage" class="login-message"></p>
+      <p id="loginError" class="error"></p>
+
     </form>
 
-    <div class="login-footer">
-      SECURE ACCESS · HUKUM SYSTEM
-    </div>
+    <p class="login-footer">POWERED BY HUKUM SYSTEM</p>
+
   </div>
 </div>
 
 
-<!-- MAIN DASHBOARD -->
+<!-- DASHBOARD -->
+
 <div id="dashboardPage" class="dashboard" hidden>
 
   <!-- SIDEBAR -->
-  <aside class="sidebar" id="sidebar">
 
-    <div class="sidebar-brand">
-      <div class="brand-icon">H</div>
+  <aside class="sidebar">
+
+    <div class="brand">
+
+      <div class="brand-logo">H</div>
+
       <div>
-        <h2>HUKUM<span>.</span></h2>
-        <small>MANAGEMENT SYSTEM</small>
+        <h2>HUKUM</h2>
+        <small>CONTROL CENTER</small>
       </div>
+
     </div>
 
-    <div class="sidebar-profile">
-      <div class="profile-avatar">H</div>
-      <div class="profile-info">
-        <strong id="sidebarUsername">Account</strong>
-        <small id="sidebarRole">USER</small>
+    <div class="user-info">
+
+      <div class="user-avatar">H</div>
+
+      <div>
+        <strong id="displayUsername">Admin</strong>
+        <small id="displayRole">ADMIN</small>
       </div>
+
     </div>
 
-    <nav class="sidebar-nav">
+    <p class="menu-label">MAIN MENU</p>
 
-      <p class="nav-heading">OVERVIEW</p>
-      <button class="nav-btn active" data-page="overview">
-        <span>◈</span> Dashboard
-      </button>
+    <nav>
 
-      <p class="nav-heading">BOT MANAGEMENT</p>
-      <button class="nav-btn" data-page="bots">
-        <span>◉</span> My Bots
-      </button>
-      <button class="nav-btn" data-page="tokens">
-        <span>⌘</span> Bot Tokens
-      </button>
-      <button class="nav-btn" data-page="servers">
-        <span>▣</span> Servers
+      <button class="nav-btn active" data-section="overview">
+        ◈ Overview
       </button>
 
-      <p class="nav-heading">CONTROLS</p>
-      <button class="nav-btn" data-page="music">
-        <span>♫</span> Music Control
-      </button>
-      <button class="nav-btn" data-page="announcement">
-        <span>✉</span> Announcement
+      <button class="nav-btn" data-section="discord">
+        ◉ Discord Servers
       </button>
 
-      <p class="nav-heading admin-menu">ADMINISTRATION</p>
-      <button class="nav-btn admin-menu" data-page="users">
-        <span>♙</span> Users
+      <button class="nav-btn" data-section="voice">
+        ◍ Voice Control
       </button>
-      <button class="nav-btn admin-menu" data-page="resellers">
-        <span>♧</span> Resellers
+
+      <button class="nav-btn" data-section="music">
+        ♫ Music Player
       </button>
-      <button class="nav-btn admin-menu" data-page="settings">
-        <span>⚙</span> Settings
+
+      <button class="nav-btn" data-section="announce">
+        ▣ Announcements
+      </button>
+
+      <p class="menu-label">MANAGEMENT</p>
+
+      <button class="nav-btn admin-only" data-section="users" hidden>
+        ♙ User Management
       </button>
 
     </nav>
 
     <div class="sidebar-bottom">
-      <div class="system-status">
+
+      <div class="sidebar-version">
         <span class="status-dot"></span>
-        SYSTEM ONLINE
+        HUKUM SYSTEM
+        <small>VERSION 1.0</small>
       </div>
+
       <button id="logoutBtn" class="logout-btn">
-        ⇥ LOG OUT
+        ↪ LOGOUT
       </button>
-      <small>HUKUM DASHBOARD V1.0</small>
+
     </div>
 
   </aside>
 
 
   <!-- MAIN CONTENT -->
+
   <main class="main-content">
 
-    <!-- TOPBAR -->
     <header class="topbar">
-      <div class="topbar-left">
-        <button id="menuToggle" class="menu-toggle">☰</button>
-        <div>
-          <h1 id="pageTitle">Dashboard</h1>
-          <p>Manage your bots and services</p>
-        </div>
+
+      <div>
+        <h1 id="pageTitle">Overview</h1>
+        <p>Welcome back to your management panel.</p>
       </div>
 
-      <div class="topbar-right">
-        <div class="online-indicator">
-          <span class="status-dot"></span>
-          ONLINE
-        </div>
-
-        <div class="topbar-user">
-          <div class="profile-avatar">H</div>
-          <span id="topUsername">Account</span>
-        </div>
+      <div class="status">
+        <span class="status-dot"></span>
+        Dashboard
       </div>
+
     </header>
 
 
-    <!-- DASHBOARD OVERVIEW -->
+    <!-- OVERVIEW -->
+
     <section id="overview" class="page-section">
 
-      <div class="welcome-banner">
-        <div>
-          <span class="welcome-label">CONTROL CENTER</span>
-          <h2>Welcome to HUKUM.</h2>
-          <p>Your bots. Your control. One dashboard.</p>
-        </div>
-        <div class="welcome-logo">H</div>
-      </div>
-
-      <div class="section-heading">
-        <div>
-          <h2>System Overview</h2>
-          <p>Your account statistics</p>
-        </div>
-      </div>
+      <h2>Dashboard Overview</h2>
 
       <div class="stats-grid">
 
         <div class="stat-card">
-          <div class="stat-icon">◉</div>
-          <p>Total Bots</p>
-          <h2 id="totalBots">0</h2>
-          <small>Registered bots</small>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon">▣</div>
-          <p>Total Servers</p>
-          <h2 id="totalServers">0</h2>
+          <span>DISCORD SERVERS</span>
+          <h2 id="serverCount">0</h2>
           <small>Connected servers</small>
         </div>
 
         <div class="stat-card">
-          <div class="stat-icon">♙</div>
-          <p>Total Users</p>
-          <h2 id="totalUsers">0</h2>
-          <small>Managed accounts</small>
+          <span>ACTIVE BOTS</span>
+          <h2 id="botCount">0</h2>
+          <small>Managed bots</small>
         </div>
 
         <div class="stat-card">
-          <div class="stat-icon">♧</div>
-          <p>Resellers</p>
-          <h2 id="totalResellers">0</h2>
-          <small>Active resellers</small>
+          <span>VOICE CONNECTIONS</span>
+          <h2 id="voiceCount">0</h2>
+          <small>Active connections</small>
+        </div>
+
+        <div class="stat-card">
+          <span>ACCOUNT ROLE</span>
+          <h2 id="roleCard">USER</h2>
+          <small>Access level</small>
         </div>
 
       </div>
 
-      <div class="content-grid">
-        <div class="content-card">
-          <h3>Quick Actions</h3>
-          <p>Manage your dashboard quickly.</p>
+      <div class="panel">
 
-          <div class="quick-actions">
-            <button data-page="tokens">+ Add Bot Token</button>
-            <button data-page="servers">View Servers</button>
-            <button data-page="music">Music Control</button>
-            <button data-page="announcement">New Announcement</button>
-          </div>
-        </div>
+        <h2>Account Information</h2>
 
-        <div class="content-card">
-          <h3>System Information</h3>
-          <div class="info-row">
-            <span>Platform</span>
-            <strong>HUKUM</strong>
-          </div>
-          <div class="info-row">
-            <span>Dashboard</span>
-            <strong>V1.0</strong>
-          </div>
-          <div class="info-row">
-            <span>Account Role</span>
-            <strong id="accountRole">USER</strong>
-          </div>
-        </div>
+        <p>Username: <strong id="accountName">-</strong></p>
+        <p>Account Role: <strong id="accountRole">-</strong></p>
+        <p>Session Status: <strong>Active</strong></p>
+
+      </div>
+
+      <div class="panel">
+
+        <h2>System Information</h2>
+
+        <p>Dashboard: <strong>HUKUM CONTROL CENTER</strong></p>
+        <p>Interface: <strong>Premium Edition</strong></p>
+        <p>Theme: <strong>Black / Purple Neon</strong></p>
+
       </div>
 
     </section>
 
 
-    <!-- BOT MANAGEMENT -->
-    <section id="bots" class="page-section" hidden>
-      <div class="section-heading">
-        <div>
-          <h2>Bot Management</h2>
-          <p>Manage your connected Discord bots.</p>
+    <!-- DISCORD SERVERS -->
+
+    <section id="discord" class="page-section" hidden>
+
+      <h2>Discord Servers</h2>
+
+      <div class="panel">
+
+        <h3>Connected Servers</h3>
+
+        <button id="refreshServers">
+          ↻ REFRESH SERVERS
+        </button>
+
+        <div id="serverList" class="server-list">
+          No servers loaded.
         </div>
+
       </div>
-      <div class="content-card">
-        <div id="botList"></div>
-      </div>
+
     </section>
 
 
-    <!-- TOKEN MANAGEMENT -->
-    <section id="tokens" class="page-section" hidden>
-      <div class="section-heading">
-        <div>
-          <h2>Bot Token Management</h2>
-          <p>Add and manage your own Discord bot credentials.</p>
-        </div>
-      </div>
+    <!-- VOICE CONTROL -->
 
-      <div class="content-card">
-        <h3>Add New Bot</h3>
+    <section id="voice" class="page-section" hidden>
 
-        <form id="tokenForm">
-          <div class="form-group">
-            <label>BOT NAME</label>
-            <input id="botName" placeholder="Enter bot name" required>
-          </div>
+      <h2>Voice Control</h2>
 
-          <div class="form-group">
-            <label>DISCORD BOT TOKEN</label>
-            <input
-              id="botToken"
-              type="password"
-              placeholder="Enter bot token"
-              autocomplete="off"
-              required
-            >
-          </div>
+      <div class="panel">
 
-          <button type="submit">+ ADD BOT</button>
-        </form>
+        <h3>Voice Connection Manager</h3>
 
-        <div class="security-note">
-          Token credentials must be stored securely on the server.
-          Never expose tokens in public browser code.
-        </div>
+        <label>Select Server</label>
 
-        <div id="tokenList"></div>
-      </div>
-    </section>
-
-
-    <!-- SERVERS -->
-    <section id="servers" class="page-section" hidden>
-      <div class="section-heading">
-        <div>
-          <h2>Discord Servers</h2>
-          <p>Select your bot and manage voice channels.</p>
-        </div>
-      </div>
-
-      <div class="content-card">
-        <label>SELECT BOT</label>
-        <select id="serverBotSelect">
-          <option value="">Select Bot</option>
+        <select id="voiceGuild">
+          <option value="">Select Discord Server</option>
         </select>
 
-        <label>SELECT SERVER</label>
-        <select id="serverSelect">
+        <label>Select Voice Channel</label>
+
+        <select id="voiceChannel">
+          <option value="">Select Voice Channel</option>
+        </select>
+
+        <div class="button-group">
+
+          <button id="joinVoice">
+            JOIN VOICE
+          </button>
+
+          <button id="leaveVoice" class="danger">
+            LEAVE VOICE
+          </button>
+
+        </div>
+
+        <p id="voiceStatus">Not connected</p>
+
+      </div>
+
+    </section>
+
+
+    <!-- MUSIC PLAYER -->
+
+    <section id="music" class="page-section" hidden>
+
+      <h2>Music Player</h2>
+
+      <div class="panel">
+
+        <h3>Music Control Center</h3>
+
+        <label>Select Server</label>
+
+        <select id="musicGuild">
           <option value="">Select Server</option>
         </select>
 
-        <label>VOICE CHANNELS</label>
-        <div id="voiceChannels"></div>
-      </div>
-    </section>
+        <label>Voice Channel</label>
 
+        <select id="musicChannel">
+          <option value="">Select Voice Channel</option>
+        </select>
 
-    <!-- MUSIC CONTROL -->
-    <section id="music" class="page-section" hidden>
-      <div class="section-heading">
-        <div>
-          <h2>Music Control</h2>
-          <p>Control audio playback through your connected bot.</p>
-        </div>
-      </div>
-
-      <div class="music-card">
-        <div class="music-art">♫</div>
-        <h2>HUKUM MUSIC</h2>
-        <p>NOW PLAYING CONTROL CENTER</p>
+        <label>YouTube URL / Song Search</label>
 
         <input
           type="text"
           id="musicUrl"
-          placeholder="Paste YouTube or audio URL"
+          placeholder="Paste YouTube URL or enter song name"
         >
 
-        <div class="music-buttons">
-          <button id="playBtn">▶ PLAY</button>
-          <button id="pauseBtn">Ⅱ PAUSE</button>
-          <button id="resumeBtn">▶ RESUME</button>
-          <button id="stopBtn">■ STOP</button>
+        <label>Volume Control</label>
+
+        <input
+          type="range"
+          id="musicVolume"
+          min="0"
+          max="100"
+          value="50"
+        >
+
+        <span id="volumeValue">50%</span>
+
+        <div class="button-group">
+
+          <button id="playMusic">▶ PLAY</button>
+          <button id="pauseMusic">Ⅱ PAUSE</button>
+          <button id="resumeMusic">▶ RESUME</button>
+          <button id="stopMusic" class="danger">■ STOP</button>
+
         </div>
 
-        <div class="volume-control">
-          <label>VOLUME</label>
-          <span id="volumeValue">100%</span>
-          <input
-            id="volume"
-            type="range"
-            min="0"
-            max="2000"
-            value="100"
-          >
-        </div>
+        <p id="musicStatus">Music player ready</p>
+
       </div>
+
     </section>
 
 
     <!-- ANNOUNCEMENTS -->
-    <section id="announcement" class="page-section" hidden>
-      <div class="section-heading">
-        <div>
-          <h2>Announcements</h2>
-          <p>Send messages to your connected Discord servers.</p>
-        </div>
+
+    <section id="announce" class="page-section" hidden>
+
+      <h2>Announcements</h2>
+
+      <div class="panel">
+
+        <h3>ANOUC MESSAGE SYSTEM</h3>
+
+        <label>Select Server</label>
+
+        <select id="announceGuild">
+          <option value="">Select Server</option>
+        </select>
+
+        <label>Select Text Channel</label>
+
+        <select id="announceChannel">
+          <option value="">Select Channel</option>
+        </select>
+
+        <label>Announcement Message</label>
+
+        <textarea
+          id="announceMessage"
+          rows="7"
+          placeholder="Write your announcement here..."
+        ></textarea>
+
+        <label>Role Mention</label>
+
+        <select id="announceRole">
+          <option value="">No Role Mention</option>
+          <option value="everyone">@everyone</option>
+          <option value="here">@here</option>
+        </select>
+
+        <button id="sendAnnouncement">
+          SEND ANNOUNCEMENT
+        </button>
+
+        <p id="announceStatus"></p>
+
       </div>
 
-      <div class="content-card">
-        <form id="announcementForm">
-
-          <label>SELECT SERVER</label>
-          <select id="announcementServer" required>
-            <option value="">Select Server</option>
-          </select>
-
-          <label>SELECT CHANNEL</label>
-          <select id="announcementChannel" required>
-            <option value="">Select Text Channel</option>
-          </select>
-
-          <label>ANNOUNCEMENT MESSAGE</label>
-          <textarea
-            id="announcementMessage"
-            rows="6"
-            placeholder="Write your announcement here..."
-            required
-          ></textarea>
-
-          <button type="submit" id="sendAnnouncement">
-            SEND ANNOUNCEMENT
-          </button>
-
-        </form>
-      </div>
     </section>
 
 
     <!-- USER MANAGEMENT -->
-    <section id="users" class="page-section" hidden>
-      <div class="section-heading">
-        <div>
-          <h2>User Management</h2>
-          <p>Create and manage dashboard user accounts.</p>
-        </div>
+
+    <section id="users" class="page-section admin-only" hidden>
+
+      <h2>User Management</h2>
+
+      <div class="panel">
+
+        <h3>Create New Account</h3>
+
+        <label>Username</label>
+
+        <input
+          id="newUsername"
+          placeholder="Enter new username"
+        >
+
+        <label>Password</label>
+
+        <input
+          id="newPassword"
+          type="password"
+          placeholder="Enter new password"
+        >
+
+        <label>Account Type</label>
+
+        <select id="newRole">
+
+          <option value="user">USER</option>
+          <option value="reseller">RESELLER</option>
+
+        </select>
+
+        <button id="createUser">
+          + CREATE ACCOUNT
+        </button>
+
+        <p id="createUserStatus"></p>
+
       </div>
 
-      <div class="content-card">
-        <div id="userList"></div>
+      <div class="panel">
+
+        <h3>Account Management</h3>
+
+        <div id="userList">
+          Loading accounts...
+        </div>
+
       </div>
+
     </section>
 
 
-    <!-- RESELLER MANAGEMENT -->
-    <section id="resellers" class="page-section" hidden>
-      <div class="section-heading">
-        <div>
-          <h2>Reseller Management</h2>
-          <p>Manage reseller accounts and customer limits.</p>
-        </div>
-      </div>
+    <!-- FOOTER -->
 
-      <div class="content-card">
-        <div id="resellerList"></div>
-      </div>
-    </section>
-
-
-    <!-- SETTINGS -->
-    <section id="settings" class="page-section" hidden>
-      <div class="section-heading">
-        <div>
-          <h2>Settings</h2>
-          <p>Dashboard account and system settings.</p>
-        </div>
-      </div>
-
-      <div class="content-card">
-        <h3>Account Information</h3>
-        <p id="settingsUsername">Username</p>
-        <p id="settingsRole">Role</p>
-      </div>
-    </section>
-
-    <footer class="dashboard-footer">
-      HUKUM DASHBOARD · ALL RIGHTS RESERVED
+    <footer>
+      HUKUM CONTROL CENTER © 2026
+      <br>
+      PREMIUM MANAGEMENT SYSTEM
     </footer>
 
   </main>
 
 </div>
 
-<script src="/script.js"></script>
+
+<!-- JAVASCRIPT -->
+
+<script src="/script.js" defer></script>
 
 </body>
 </html>
