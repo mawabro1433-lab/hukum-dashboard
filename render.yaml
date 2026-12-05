@@ -5,9 +5,12 @@ services:
     runtime: node
     plan: starter
     region: singapore
+
     buildCommand: npm install
     startCommand: npm start
+
     healthCheckPath: /api/health
+
     envVars:
       - key: NODE_ENV
         value: production
@@ -24,8 +27,8 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
 
-      - key: DATABASE_URL
-        value: /var/data/hukum.db
+      - key: DATA_DIR
+        value: /var/data
 
     disk:
       name: hukum-dashboard-data
