@@ -2,379 +2,1020 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#080610">
-<title>HUKUM × BIG DADDY</title>
-<link rel="stylesheet" href="/style.css">
-<script src="/script.js" defer></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090711">
+
+    <title>HUKUM DASHBOARD | BIG DADDY SYSTEM</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="/style.css">
 </head>
+
 <body>
 
-<div class="background-glow"></div>
+<!-- ================= LOGIN ================= -->
 
-<!-- LOGIN -->
-<section id="loginPage" class="login-screen">
-  <div class="login-card">
-    <div class="brand-mark">👑</div>
-    <p class="eyebrow">WELCOME TO</p>
-    <h1>HUKUM</h1>
-    <p class="muted">BIG DADDY CONTROL CENTER</p>
+<div id="loginScreen" class="login-screen">
+    <div class="login-card">
 
-    <form id="loginForm">
-      <label>USERNAME</label>
-      <input id="username" type="text" placeholder="Enter username" required>
+        <div class="brand-logo">BD</div>
 
-      <label>PASSWORD</label>
-      <input id="password" type="password" placeholder="Enter password" required>
+        <h1>HUKUM</h1>
+        <h2>DASHBOARD</h2>
 
-      <button id="loginBtn" class="primary-btn" type="submit">
-        LOGIN TO DASHBOARD
-      </button>
-      <p id="loginError" class="error"></p>
-    </form>
-    <p class="footer-text">POWERED BY HUKUM SYSTEM</p>
-  </div>
-</section>
+        <p class="brand-subtitle">BIG DADDY SYSTEM</p>
 
-<!-- DASHBOARD -->
-<section id="dashboardPage" hidden>
+        <form id="loginForm">
 
-<aside class="sidebar">
-  <div class="sidebar-brand">
-    <div class="small-mark">H</div>
-    <div>
-      <strong>HUKUM</strong>
-      <small>BIG DADDY SYSTEM</small>
-    </div>
-  </div>
+            <label>USERNAME</label>
+            <input
+                type="text"
+                id="loginUsername"
+                placeholder="Enter username"
+                autocomplete="username"
+                required
+            >
 
-  <nav>
-    <button class="nav-btn active" data-section="overview">◈ Overview</button>
-    <button class="nav-btn" data-section="bots">◈ Bot Manager</button>
-    <button class="nav-btn" data-section="servers">◈ Servers</button>
-    <button class="nav-btn" data-section="voice">◈ Voice Control</button>
-    <button class="nav-btn" data-section="filters">◈ Voice Filters</button>
-    <button class="nav-btn" data-section="users">◈ User Manager</button>
-    <button class="nav-btn" data-section="announcements">◈ Announcements</button>
-  </nav>
+            <label>PASSWORD</label>
+            <input
+                type="password"
+                id="loginPassword"
+                placeholder="Enter password"
+                autocomplete="current-password"
+                required
+            >
 
-  <div class="sidebar-bottom">
-    <span class="online-indicator"></span>
-    SYSTEM ONLINE
-    <button id="logoutBtn" class="logout-btn">LOGOUT</button>
-  </div>
-</aside>
+            <button type="submit" class="primary-btn">
+                LOGIN TO SYSTEM
+            </button>
 
-<main class="main-content">
+        </form>
 
-<header class="topbar">
-  <div>
-    <p class="eyebrow">HUKUM MANAGEMENT</p>
-    <h2 id="pageTitle">Overview</h2>
-  </div>
+        <p id="loginMessage" class="message"></p>
 
-  <div class="profile">
-    <div class="avatar">H</div>
-    <div>
-      <strong id="displayUsername">ADMIN</strong>
-      <small id="displayRole">ADMIN</small>
-    </div>
-  </div>
-</header>
-
-<!-- OVERVIEW -->
-<section id="overview" class="page-section">
-  <div class="welcome-banner">
-    <div>
-      <p class="eyebrow">COMMAND CENTER</p>
-      <h1>WELCOME BACK</h1>
-      <h2 id="accountName">ADMIN</h2>
-      <p>Your control center is ready.</p>
-    </div>
-    <div class="banner-mark">H</div>
-  </div>
-
-  <div class="stats-grid">
-    <div class="stat-card">
-      <span>CONNECTED BOTS</span>
-      <h2 id="botCount">0</h2>
-      <small>Registered bots</small>
-    </div>
-
-    <div class="stat-card">
-      <span>CONNECTED SERVERS</span>
-      <h2 id="serverCount">0</h2>
-      <small>Available servers</small>
-    </div>
-
-    <div class="stat-card">
-      <span>ACCOUNT QUOTA</span>
-      <h2 id="accountQuota">100</h2>
-      <small>Admin assigned limit</small>
-    </div>
-  </div>
-
-  <div class="panel">
-    <div class="panel-heading">
-      <h3>System Activity</h3>
-      <span class="status-pill">ONLINE</span>
-    </div>
-    <p id="systemStatus">Waiting for connection...</p>
-    <div id="activityLog" class="item-list"></div>
-  </div>
-</section>
-
-<!-- BOT MANAGER -->
-<section id="bots" class="page-section" hidden>
-  <div class="panel">
-    <div class="panel-heading">
-      <h3>Bot Manager</h3>
-      <button id="refreshBots" class="secondary-btn">REFRESH</button>
-    </div>
-
-    <div class="bot-status">
-      <span id="botIndicator" class="online-indicator"></span>
-      <strong id="botStatus">OFFLINE</strong>
-    </div>
-
-    <div id="botList" class="item-list">
-      No bot information loaded.
-    </div>
-
-    <div class="button-row">
-      <button id="startBot" class="primary-btn">START BOT</button>
-      <button id="stopBot" class="secondary-btn">STOP BOT</button>
-    </div>
-
-    <label>BOT ACTIVITY</label>
-    <input id="botActivity" maxlength="128" placeholder="Enter bot activity">
-
-    <button id="updateActivity" class="primary-btn">
-      UPDATE ACTIVITY
-    </button>
-  </div>
-</section>
-
-<!-- SERVERS -->
-<section id="servers" class="page-section" hidden>
-  <div class="panel">
-    <div class="panel-heading">
-      <h3>Connected Servers</h3>
-      <button id="refreshServers" class="secondary-btn">REFRESH</button>
-    </div>
-    <div id="serverList" class="item-list">
-      No servers loaded.
-    </div>
-  </div>
-</section>
-
-<!-- VOICE CONTROL -->
-<section id="voice" class="page-section" hidden>
-  <div class="panel">
-    <h3>Master Voice Control</h3>
-
-    <label>MASTER VOLUME: <span id="volumeValue">100</span> / 2000</label>
-
-    <input
-      type="range"
-      id="masterVolume"
-      min="0"
-      max="2000"
-      value="100"
-      step="10"
-    >
-
-    <div class="button-row">
-      <button class="secondary-btn volume-preset" data-volume="100">
-        NORMAL
-      </button>
-      <button class="secondary-btn volume-preset" data-volume="500">
-        LOUD
-      </button>
-      <button class="secondary-btn volume-preset" data-volume="1000">
-        EXTRA LOUD
-      </button>
-    </div>
-
-    <h3>Voice Enhancement</h3>
-
-    <div class="filter-grid">
-      <label class="filter-card">
-        <input type="checkbox" id="clearVoice">
-        <strong>Clear Voice</strong>
-        <small>Voice clarity enhancement</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" id="noiseReduction">
-        <strong>Noise Reduction</strong>
-        <small>Background noise reduction</small>
-      </label>
-    </div>
-
-    <button id="saveVoice" class="primary-btn">
-      SAVE VOICE SETTINGS
-    </button>
-
-    <p id="voiceStatus" class="muted"></p>
-
-    <p class="notice">
-      Audio processing requires a compatible voice backend.
-      Output volume must use a safe limiter.
-    </p>
-  </div>
-</section>
-
-<!-- VOICE FILTERS -->
-<section id="filters" class="page-section" hidden>
-  <div class="panel">
-    <h3>Special Voice Effects</h3>
-
-    <div class="filter-grid">
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="pungi">
-        <strong>Pungi Effect</strong>
-        <small>Special audio effect</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="blast">
-        <strong>Blast Effect</strong>
-        <small>Cinematic sound effect</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="siren">
-        <strong>Siren Effect</strong>
-        <small>Siren-style sound effect</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="bassboost">
-        <strong>Bass Boost</strong>
-        <small>Low frequency enhancement</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="nightcore">
-        <strong>Nightcore</strong>
-        <small>Speed and pitch effect</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="vaporwave">
-        <strong>Vaporwave</strong>
-        <small>Slowed audio effect</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="8d">
-        <strong>8D Audio</strong>
-        <small>Stereo spatial effect</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="echo">
-        <strong>Echo</strong>
-        <small>Echo audio effect</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="treble">
-        <strong>Treble</strong>
-        <small>High frequency enhancement</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="karaoke">
-        <strong>Karaoke</strong>
-        <small>Vocal reduction</small>
-      </label>
-
-      <label class="filter-card">
-        <input type="checkbox" class="voiceFilter" value="equalizer">
-        <strong>Equalizer</strong>
-        <small>Frequency adjustment</small>
-      </label>
+        <div class="login-footer">
+            SECURE ADMIN CONTROL PANEL
+        </div>
 
     </div>
+</div>
 
-    <button id="applyFilters" class="primary-btn">
-      APPLY VOICE FILTERS
-    </button>
+<!-- ================= MAIN APPLICATION ================= -->
 
-    <p id="filterStatus" class="muted"></p>
-  </div>
-</section>
+<div id="dashboardApp" class="dashboard hidden">
 
-<!-- USER MANAGER -->
-<section id="users" class="page-section" hidden>
+    <!-- SIDEBAR -->
 
-  <div class="panel admin-only">
-    <h3>Create User / Reseller</h3>
+    <aside class="sidebar" id="sidebar">
 
-    <label>USERNAME</label>
-    <input id="newUsername" placeholder="New username">
+        <div class="sidebar-brand">
+            <div class="brand-icon">BD</div>
 
-    <label>PASSWORD</label>
-    <input id="newPassword" type="password" placeholder="New password">
+            <div>
+                <h2>HUKUM</h2>
+                <span>BIG DADDY SYSTEM</span>
+            </div>
+        </div>
 
-    <label>ACCOUNT ROLE</label>
-    <select id="newRole">
-      <option value="user">User</option>
-      <option value="reseller">Reseller</option>
-    </select>
+        <div class="sidebar-profile">
+            <div class="profile-avatar">BD</div>
 
-    <label>ASSIGNED LIMIT (MAX 100)</label>
-    <input id="newLimit" type="number" min="0" max="100" value="100">
+            <div>
+                <strong id="sidebarUsername">Loading...</strong>
+                <span id="sidebarRole">ACCOUNT</span>
+            </div>
 
-    <button id="createUser" class="primary-btn">
-      CREATE ACCOUNT
-    </button>
+            <span class="online-dot"></span>
+        </div>
 
-    <p id="createUserStatus" class="muted"></p>
-  </div>
+        <nav class="navigation">
 
-  <div class="panel">
-    <div class="panel-heading">
-      <h3>Registered Accounts</h3>
-      <button id="refreshUsers" class="secondary-btn">REFRESH</button>
-    </div>
+            <p class="nav-heading">MAIN</p>
 
-    <div id="userList" class="item-list">
-      No users loaded.
-    </div>
-  </div>
+            <button class="nav-item active" data-page="overview">
+                <span>◈</span> Overview
+            </button>
 
-</section>
+            <button class="nav-item" data-page="botManager">
+                <span>⚙</span> Bot Manager
+            </button>
 
-<!-- ANNOUNCEMENTS -->
-<section id="announcements" class="page-section" hidden>
-  <div class="panel">
-    <h3>Announcements</h3>
+            <button class="nav-item" data-page="tokenManager">
+                <span>◆</span> Token Manager
+            </button>
 
-    <textarea
-      id="announcementMessage"
-      placeholder="Write an announcement..."
-    ></textarea>
+            <button class="nav-item" data-page="allAccounts">
+                <span>▣</span> All Accounts
+            </button>
 
-    <button id="sendAnnouncement" class="primary-btn">
-      SAVE ANNOUNCEMENT
-    </button>
+            <p class="nav-heading">MANAGEMENT</p>
 
-    <p id="announcementStatus" class="muted"></p>
+            <button class="nav-item" data-page="adminManager" data-roles="superadmin">
+                <span>♛</span> Admin Manager
+            </button>
 
-    <div id="announcementList" class="item-list"></div>
-  </div>
-</section>
+            <button class="nav-item" data-page="resellerManager" data-roles="superadmin,admin">
+                <span>♟</span> Reseller Manager
+            </button>
 
-<footer>
-  HUKUM SYSTEM • BIG DADDY CONTROL CENTER
-</footer>
+            <button class="nav-item" data-page="userManager">
+                <span>♙</span> User Manager
+            </button>
 
-</main>
-</section>
+            <button class="nav-item" data-page="servers">
+                <span>▤</span> Servers
+            </button>
+
+            <button class="nav-item" data-page="permissions" data-roles="superadmin,admin">
+                <span>◉</span> Feature Permissions
+            </button>
+
+            <p class="nav-heading">VOICE & MEDIA</p>
+
+            <button class="nav-item" data-page="voiceControl">
+                <span>♫</span> Voice Control
+            </button>
+
+            <button class="nav-item" data-page="voiceFilters">
+                <span>◌</span> Voice Filters
+            </button>
+
+            <button class="nav-item" data-page="musicPlayer">
+                <span>▶</span> Music Player
+            </button>
+
+            <button class="nav-item" data-page="announcements">
+                <span>◉</span> Announcements
+            </button>
+
+            <button class="nav-item" data-page="messagePanel">
+                <span>▤</span> Message Panel
+            </button>
+
+            <p class="nav-heading">SYSTEM</p>
+
+            <button class="nav-item" data-page="masterControl" data-roles="superadmin,admin">
+                <span>✦</span> Master Control
+            </button>
+
+            <button class="nav-item" data-page="activityLogs">
+                <span>▧</span> Activity Logs
+            </button>
+
+            <button class="nav-item" data-page="settings">
+                <span>⚙</span> Settings
+            </button>
+
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="system-status">
+                <span class="online-dot"></span>
+                SYSTEM CONNECTED
+            </div>
+
+            <button id="logoutBtn" class="logout-btn">
+                ⇥ LOGOUT
+            </button>
+        </div>
+
+    </aside>
+
+    <!-- MAIN CONTENT -->
+
+    <main class="main-content">
+
+        <header class="topbar">
+
+            <button id="menuToggle" class="menu-toggle">
+                ☰
+            </button>
+
+            <div class="topbar-title">
+                <h2 id="pageTitle">OVERVIEW</h2>
+                <p>BIG DADDY SYSTEM / CONTROL CENTER</p>
+            </div>
+
+            <div class="topbar-right">
+                <span class="live-indicator">
+                    <span class="online-dot"></span>
+                    LIVE
+                </span>
+
+                <div class="topbar-user" id="topbarUsername">
+                    ADMIN
+                </div>
+            </div>
+
+        </header>
+
+        <div class="content-area">
+
+            <!-- ================= OVERVIEW ================= -->
+
+            <section id="page-overview" class="page active">
+
+                <div class="welcome-panel">
+                    <div>
+                        <p class="eyebrow">SYSTEM CONTROL CENTER</p>
+                        <h1>WELCOME TO <span>HUKUM</span></h1>
+                        <p>Manage your authorized Discord bot applications.</p>
+                    </div>
+
+                    <div class="welcome-decoration">BD</div>
+                </div>
+
+                <div class="section-heading">
+                    <h2>SYSTEM OVERVIEW</h2>
+                    <button id="refreshStats" class="secondary-btn">
+                        ↻ REFRESH
+                    </button>
+                </div>
+
+                <div class="stats-grid">
+
+                    <div class="stat-card">
+                        <span>TOTAL ACCOUNTS</span>
+                        <strong id="statAccounts">0</strong>
+                        <small>Registered accounts</small>
+                    </div>
+
+                    <div class="stat-card">
+                        <span>ADMINS</span>
+                        <strong id="statAdmins">0</strong>
+                        <small>Admin accounts</small>
+                    </div>
+
+                    <div class="stat-card">
+                        <span>RESELLERS</span>
+                        <strong id="statResellers">0</strong>
+                        <small>Reseller accounts</small>
+                    </div>
+
+                    <div class="stat-card">
+                        <span>USERS</span>
+                        <strong id="statUsers">0</strong>
+                        <small>User accounts</small>
+                    </div>
+
+                    <div class="stat-card">
+                        <span>TOTAL BOTS</span>
+                        <strong id="statBots">0</strong>
+                        <small>Saved bot entries</small>
+                    </div>
+
+                    <div class="stat-card">
+                        <span>ONLINE BOTS</span>
+                        <strong id="statOnline">0</strong>
+                        <small>Connected applications</small>
+                    </div>
+
+                    <div class="stat-card">
+                        <span>OFFLINE BOTS</span>
+                        <strong id="statOffline">0</strong>
+                        <small>Disconnected applications</small>
+                    </div>
+
+                    <div class="stat-card">
+                        <span>HELD ACCOUNTS</span>
+                        <strong id="statHeldAccounts">0</strong>
+                        <small>Accounts on hold</small>
+                    </div>
+
+                    <div class="stat-card">
+                        <span>HELD BOTS</span>
+                        <strong id="statHeldBots">0</strong>
+                        <small>Bots on hold</small>
+                    </div>
+
+                    <div class="stat-card highlight-card">
+                        <span>TOKEN CAPACITY</span>
+                        <strong id="statCapacity">0</strong>
+                        <small>Total assigned capacity</small>
+                    </div>
+
+                </div>
+
+                <div class="section-heading">
+                    <h2>RECENT ACTIVITY</h2>
+                </div>
+
+                <div class="panel">
+                    <div id="overviewActivity" class="activity-list">
+                        No activity loaded.
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- ================= BOT MANAGER ================= -->
+
+            <section id="page-botManager" class="page">
+
+                <div class="section-heading">
+                    <h2>BOT MANAGER</h2>
+                    <button id="refreshBots" class="secondary-btn">
+                        ↻ REFRESH
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <h3>ADD NEW BOT</h3>
+
+                    <form id="addBotForm">
+
+                        <label>BOT NAME</label>
+                        <input id="botName" type="text"
+                            placeholder="Enter bot name" required>
+
+                        <label>OFFICIAL DISCORD BOT TOKEN</label>
+                        <input id="botToken" type="password"
+                            placeholder="Paste official bot token"
+                            autocomplete="off" required>
+
+                        <button class="primary-btn" type="submit">
+                            + SAVE BOT
+                        </button>
+
+                    </form>
+
+                    <p id="botMessage" class="message"></p>
+                </div>
+
+                <div class="section-heading">
+                    <h2>REGISTERED BOTS</h2>
+                </div>
+
+                <div id="botList" class="data-list">
+                    No bots loaded.
+                </div>
+
+            </section>
+
+            <!-- ================= TOKEN MANAGER ================= -->
+
+            <section id="page-tokenManager" class="page">
+
+                <div class="section-heading">
+                    <h2>TOKEN MANAGER</h2>
+                </div>
+
+                <div class="panel">
+                    <h3>ACCOUNT TOKEN USAGE</h3>
+
+                    <div class="token-display">
+                        <strong id="tokenUsed">0</strong>
+                        <span>/</span>
+                        <strong id="tokenMaximum">0</strong>
+                    </div>
+
+                    <div class="progress-track">
+                        <div id="tokenProgress" class="progress-fill"></div>
+                    </div>
+
+                    <p>Used / Maximum Tokens</p>
+                </div>
+
+                <div class="panel">
+                    <h3>SECURE TOKEN STORAGE</h3>
+                    <p>Bot credentials are encrypted on the backend.</p>
+                    <p>Saved token values are never returned to the browser.</p>
+                </div>
+
+            </section>
+
+            <!-- ================= ALL ACCOUNTS ================= -->
+
+            <section id="page-allAccounts" class="page">
+
+                <div class="section-heading">
+                    <h2>ALL ACCOUNTS</h2>
+                    <button id="refreshAccounts" class="secondary-btn">
+                        ↻ REFRESH
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <input id="accountSearch"
+                        type="search"
+                        placeholder="Search username or account ID...">
+
+                    <select id="accountFilter">
+                        <option value="all">All Accounts</option>
+                        <option value="admin">Admin</option>
+                        <option value="reseller">Reseller</option>
+                        <option value="user">User</option>
+                        <option value="active">Active</option>
+                        <option value="held">On Hold</option>
+                        <option value="expired">Expired</option>
+                    </select>
+                </div>
+
+                <div id="accountList" class="data-list">
+                    No accounts loaded.
+                </div>
+
+            </section>
+
+            <!-- ================= ADMIN MANAGER ================= -->
+
+            <section id="page-adminManager" class="page">
+
+                <div class="section-heading">
+                    <h2>ADMIN MANAGER</h2>
+                </div>
+
+                <div class="panel">
+                    <h3>CREATE ADMIN</h3>
+
+                    <form id="createAdminForm">
+
+                        <label>USERNAME</label>
+                        <input name="username" required minlength="3">
+
+                        <label>PASSWORD</label>
+                        <input name="password" type="password"
+                            required minlength="12">
+
+                        <button class="primary-btn" type="submit">
+                            CREATE ADMIN
+                        </button>
+
+                    </form>
+                </div>
+
+                <div id="adminList" class="data-list"></div>
+
+            </section>
+
+            <!-- ================= RESELLER MANAGER ================= -->
+
+            <section id="page-resellerManager" class="page">
+
+                <div class="section-heading">
+                    <h2>RESELLER MANAGER</h2>
+                </div>
+
+                <div class="panel">
+                    <h3>CREATE RESELLER</h3>
+
+                    <form id="createResellerForm">
+
+                        <label>USERNAME</label>
+                        <input name="username" required minlength="3">
+
+                        <label>PASSWORD</label>
+                        <input name="password" type="password"
+                            required minlength="12">
+
+                        <button class="primary-btn" type="submit">
+                            CREATE RESELLER
+                        </button>
+
+                    </form>
+                </div>
+
+                <div id="resellerList" class="data-list"></div>
+
+            </section>
+
+            <!-- ================= USER MANAGER ================= -->
+
+            <section id="page-userManager" class="page">
+
+                <div class="section-heading">
+                    <h2>USER MANAGER</h2>
+                </div>
+
+                <div class="panel">
+                    <h3>CREATE USER</h3>
+
+                    <form id="createUserForm">
+
+                        <label>USERNAME</label>
+                        <input name="username" required minlength="3">
+
+                        <label>PASSWORD</label>
+                        <input name="password" type="password"
+                            required minlength="12">
+
+                        <label>EXPIRY DATE</label>
+                        <input name="expiryDate" type="date">
+
+                        <button class="primary-btn" type="submit">
+                            CREATE USER
+                        </button>
+
+                    </form>
+                </div>
+
+                <div id="userList" class="data-list"></div>
+
+            </section>
+
+            <!-- ================= SERVERS ================= -->
+
+            <section id="page-servers" class="page">
+
+                <div class="section-heading">
+                    <h2>SERVER MANAGEMENT</h2>
+                </div>
+
+                <div class="panel">
+
+                    <label>SELECT BOT</label>
+                    <select id="serverBot">
+                        <option value="">Select bot</option>
+                    </select>
+
+                    <button id="loadServers" class="primary-btn">
+                        LOAD SERVERS
+                    </button>
+
+                    <label>DISCORD SERVER</label>
+                    <select id="serverSelect">
+                        <option value="">Select server</option>
+                    </select>
+
+                    <button id="loadChannels" class="secondary-btn">
+                        LOAD VOICE CHANNELS
+                    </button>
+
+                    <label>VOICE CHANNEL</label>
+                    <select id="channelSelect">
+                        <option value="">Select channel</option>
+                    </select>
+
+                </div>
+
+            </section>
+
+            <!-- ================= VOICE CONTROL ================= -->
+
+            <section id="page-voiceControl" class="page">
+
+                <div class="section-heading">
+                    <h2>VOICE CONTROL</h2>
+                </div>
+
+                <div class="panel">
+
+                    <label>SELECT BOT</label>
+                    <select id="voiceBot">
+                        <option value="">Select bot</option>
+                    </select>
+
+                    <label>SERVER</label>
+                    <select id="voiceServer">
+                        <option value="">Select server</option>
+                    </select>
+
+                    <label>VOICE CHANNEL</label>
+                    <select id="voiceChannel">
+                        <option value="">Select channel</option>
+                    </select>
+
+                    <div class="button-group">
+                        <button id="joinVoice" class="primary-btn">
+                            JOIN
+                        </button>
+
+                        <button id="leaveVoice" class="danger-btn">
+                            LEAVE
+                        </button>
+                    </div>
+
+                    <div class="voice-status">
+                        <span class="online-dot"></span>
+                        <strong id="voiceStatus">DISCONNECTED</strong>
+                    </div>
+
+                </div>
+
+                <div class="panel">
+                    <h3>VOLUME CONTROL</h3>
+
+                    <div class="volume-display">
+                        <strong id="volumeValue">50%</strong>
+                    </div>
+
+                    <input id="volumeSlider"
+                        type="range" min="0" max="100" value="50">
+
+                    <button id="saveVolume" class="primary-btn">
+                        SAVE VOLUME
+                    </button>
+
+                    <button id="resetVolume" class="secondary-btn">
+                        RESET
+                    </button>
+
+                </div>
+
+            </section>
+
+            <!-- ================= VOICE FILTERS ================= -->
+
+            <section id="page-voiceFilters" class="page">
+
+                <div class="section-heading">
+                    <h2>VOICE FILTERS</h2>
+                </div>
+
+                <div class="panel">
+                    <p>Audio filter controls require a configured audio-processing integration.</p>
+
+                    <div id="filterList">
+
+                        <div class="filter-item">
+                            <label>Pungi Effect</label>
+                            <input type="checkbox" data-filter="pungi">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Loud Voice Effect</label>
+                            <input type="checkbox" data-filter="loud">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Full Clear Voice</label>
+                            <input type="checkbox" data-filter="clear">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Background Noise Reduction</label>
+                            <input type="checkbox" data-filter="backgroundNoise">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Noise Suppression</label>
+                            <input type="checkbox" data-filter="noiseSuppression">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Bass Effect</label>
+                            <input type="checkbox" data-filter="bass">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Speaker Effect</label>
+                            <input type="checkbox" data-filter="speaker">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Echo Effect</label>
+                            <input type="checkbox" data-filter="echo">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Voice Enhancement</label>
+                            <input type="checkbox" data-filter="enhancement">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Safe Siren Effect</label>
+                            <input type="checkbox" data-filter="siren">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                        <div class="filter-item">
+                            <label>Safe Impact Effect</label>
+                            <input type="checkbox" data-filter="impact">
+                            <input type="range" min="0" max="100" value="50" disabled>
+                        </div>
+
+                    </div>
+
+                    <button id="saveFilters" class="primary-btn">
+                        SAVE FILTER SETTINGS
+                    </button>
+
+                    <button id="resetFilters" class="secondary-btn">
+                        RESET FILTERS
+                    </button>
+
+                </div>
+
+            </section>
+
+            <!-- ================= MUSIC PLAYER ================= -->
+
+            <section id="page-musicPlayer" class="page">
+
+                <div class="section-heading">
+                    <h2>MUSIC PLAYER</h2>
+                </div>
+
+                <div class="panel music-panel">
+
+                    <div class="music-art">
+                        <span>♫</span>
+                    </div>
+
+                    <h2 id="currentSong">NO TRACK PLAYING</h2>
+
+                    <p id="playbackStatus">STOPPED</p>
+
+                    <label>SELECT BOT</label>
+                    <select id="musicBot">
+                        <option value="">Select bot</option>
+                    </select>
+
+                    <label>SONG NAME OR SUPPORTED URL</label>
+                    <input id="musicInput"
+                        placeholder="Enter authorized audio source">
+
+                    <label>AUTHORIZED AUDIO FILE</label>
+                    <input id="audioUpload"
+                        type="file"
+                        accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4">
+
+                    <div class="music-controls">
+                        <button id="playMusic">▶ PLAY</button>
+                        <button id="pauseMusic">Ⅱ PAUSE</button>
+                        <button id="resumeMusic">▶ RESUME</button>
+                        <button id="stopMusic">■ STOP</button>
+                        <button id="skipMusic">NEXT »</button>
+                    </div>
+
+                    <div class="progress-track">
+                        <div id="musicProgress" class="progress-fill"></div>
+                    </div>
+
+                    <div class="queue-controls">
+                        <button id="repeatMusic" class="secondary-btn">
+                            REPEAT
+                        </button>
+
+                        <button id="clearQueue" class="danger-btn">
+                            CLEAR QUEUE
+                        </button>
+                    </div>
+
+                    <h3>PLAYBACK QUEUE</h3>
+
+                    <div id="musicQueue" class="data-list">
+                        Queue is empty.
+                    </div>
+
+                    <p class="message">
+                        Playback requires a supported and authorized audio provider.
+                    </p>
+
+                </div>
+
+            </section>
+
+            <!-- ================= ANNOUNCEMENTS ================= -->
+
+            <section id="page-announcements" class="page">
+
+                <div class="section-heading">
+                    <h2>VOICE ANNOUNCEMENTS</h2>
+                </div>
+
+                <div class="panel">
+
+                    <label>SELECT BOT</label>
+                    <select id="announcementBot">
+                        <option value="">Select bot</option>
+                    </select>
+
+                    <label>ANNOUNCEMENT MESSAGE</label>
+                    <textarea id="announcementText"
+                        maxlength="500"
+                        placeholder="WELCOME TO BIG DADDY SERVER"></textarea>
+
+                    <label>REPEAT COUNT (MAX 5)</label>
+                    <input id="announcementCount"
+                        type="number" min="1" max="5" value="1">
+
+                    <label>DELAY (MINIMUM 30 SECONDS)</label>
+                    <input id="announcementDelay"
+                        type="number" min="30" max="3600" value="30">
+
+                    <button id="startAnnouncement" class="primary-btn">
+                        SAVE ANNOUNCEMENT
+                    </button>
+
+                    <button id="stopAnnouncement" class="danger-btn">
+                        STOP
+                    </button>
+
+                    <div id="announcementStatus" class="message"></div>
+
+                </div>
+
+                <div class="panel">
+                    <h3>ANNOUNCEMENT HISTORY</h3>
+                    <div id="announcementHistory">
+                        No announcements.
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- ================= MESSAGE PANEL ================= -->
+
+            <section id="page-messagePanel" class="page">
+
+                <div class="section-heading">
+                    <h2>ANNOUNCEMENT MESSAGE PANEL</h2>
+                </div>
+
+                <div class="panel">
+
+                    <label>MESSAGE</label>
+                    <textarea id="messagePanelText"
+                        maxlength="500"
+                        placeholder="Enter announcement"></textarea>
+
+                    <label>
+                        <input id="voiceAnnouncementToggle"
+                            type="checkbox">
+                        ENABLE VOICE ANNOUNCEMENT
+                    </label>
+
+                    <label>REPEAT COUNT</label>
+                    <input id="messageRepeat"
+                        type="number" min="1" max="5" value="1">
+
+                    <label>DELAY IN SECONDS</label>
+                    <input id="messageDelay"
+                        type="number" min="30" max="3600" value="30">
+
+                    <button id="previewMessage" class="secondary-btn">
+                        PREVIEW
+                    </button>
+
+                    <button id="sendMessage" class="primary-btn">
+                        SAVE MESSAGE
+                    </button>
+
+                    <button id="stopMessage" class="danger-btn">
+                        STOP
+                    </button>
+
+                </div>
+
+                <div class="panel">
+                    <h3>MESSAGE HISTORY</h3>
+                    <div id="messageHistory"></div>
+                </div>
+
+            </section>
+
+            <!-- ================= FEATURE PERMISSIONS ================= -->
+
+            <section id="page-permissions" class="page">
+
+                <div class="section-heading">
+                    <h2>FEATURE PERMISSIONS</h2>
+                </div>
+
+                <div class="panel">
+
+                    <label>SELECT ACCOUNT</label>
+                    <select id="permissionAccount">
+                        <option value="">Select account</option>
+                    </select>
+
+                    <div id="permissionList">
+
+                        <label><input type="checkbox" data-permission="botManager"> Bot Manager</label>
+                        <label><input type="checkbox" data-permission="tokenManager"> Token Manager</label>
+                        <label><input type="checkbox" data-permission="serverManagement"> Server Management</label>
+                        <label><input type="checkbox" data-permission="voiceControl"> Voice Control</label>
+                        <label><input type="checkbox" data-permission="voiceFilters"> Voice Filters</label>
+                        <label><input type="checkbox" data-permission="musicPlayer"> Music Player</label>
+                        <label><input type="checkbox" data-permission="audioUpload"> Audio Upload</label>
+                        <label><input type="checkbox" data-permission="announcements"> Announcements</label>
+                        <label><input type="checkbox" data-permission="repeatCount"> Repeat Count</label>
+                        <label><input type="checkbox" data-permission="delaySettings"> Delay Settings</label>
+
+                    </div>
+
+                    <button id="savePermissions" class="primary-btn">
+                        SAVE PERMISSIONS
+                    </button>
+
+                </div>
+
+            </section>
+
+            <!-- ================= MASTER CONTROL ================= -->
+
+            <section id="page-masterControl" class="page">
+
+                <div class="section-heading">
+                    <h2>MASTER CONTROL</h2>
+                </div>
+
+                <div class="panel">
+
+                    <h3>GLOBAL MANAGEMENT</h3>
+
+                    <p>Manage authorized account and feature settings.</p>
+
+                    <button id="masterRefresh" class="secondary-btn">
+                        REFRESH DATA
+                    </button>
+
+                    <div id="masterAccountList" class="data-list">
+                        No accounts loaded.
+                    </div>
+
+                </div>
+
+            </section>
+
+            <!-- ================= ACTIVITY LOGS ================= -->
+
+            <section id="page-activityLogs" class="page">
+
+                <div class="section-heading">
+                    <h2>ACTIVITY LOGS</h2>
+
+                    <button id="refreshLogs" class="secondary-btn">
+                        ↻ REFRESH
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <div id="activityLogs" class="activity-list">
+                        No activity logs.
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- ================= SETTINGS ================= -->
+
+            <section id="page-settings" class="page">
+
+                <div class="section-heading">
+                    <h2>SYSTEM SETTINGS</h2>
+                </div>
+
+                <div class="panel">
+
+                    <h3>ACCOUNT INFORMATION</h3>
+
+                    <p>Username: <strong id="settingsUsername">-</strong></p>
+                    <p>Role: <strong id="settingsRole">-</strong></p>
+                    <p>Status: <strong id="settingsStatus">-</strong></p>
+
+                    <p>Token Usage:
+                        <strong id="settingsTokenUsage">0 / 0</strong>
+                    </p>
+
+                </div>
+
+                <div class="panel">
+                    <h3>SECURITY</h3>
+                    <p>Sessions use secure HTTP-only cookies.</p>
+                    <p>Bot credentials are encrypted on the server.</p>
+                    <p>Never share your administrator password.</p>
+                </div>
+
+            </section>
+
+        </div>
+
+        <footer class="footer">
+            HUKUM DASHBOARD © BIG DADDY SYSTEM
+            <span>SECURE MANAGEMENT PANEL</span>
+        </footer>
+
+    </main>
+
+</div>
+
+<!-- NOTIFICATION -->
+
+<div id="toast" class="toast"></div>
+
+<!-- SOCKET.IO -->
+
+<script src="/socket.io/socket.io.js"></script>
+
+<!-- DASHBOARD JAVASCRIPT -->
+
+<script src="/script.js" defer></script>
+
 </body>
 </html>
