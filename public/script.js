@@ -4,35 +4,22 @@
 /* =========================================================
    HUKUM DASHBOARD
    BIG DADDY SYSTEM
-   Frontend Controller
-   ========================================================= */
+   Frontend controller
+========================================================= */
 
-const API = "/api";
+const API_BASE = "/api";
 
-const state = {
-    user: null,
-    stats: {},
-    accounts: [],
-    bots: [],
-    logs: [],
-    servers: [],
-    currentSection: "overview",
-    socket: null,
-    voice: {
-        connected: false,
-        volume: 50
-    },
-    music: {
-        status: "stopped",
-        queue: []
-    }
-};
+let csrfToken = "";
+let currentAccount = null;
+let currentFeatures = {};
+let accountCache = [];
+let botCache = [];
+let socket = null;
 
-const $ = (selector, root = document) =>
-    root.querySelector(selector);
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-const $$ = (selector, root = document) =>
-    [...root.querySelectorAll(selector)];
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -40,1442 +27,1176 @@ function escapeHTML(value) {
         "<": "&lt;",
         ">": "&gt;",
         '"': "&quot;",
-        "'": "&#39;"
+        "'": "&#039;"
     })[char]);
 }
 
-function notify(message, type = "info") {
-    let container = $("#toast-container");
+function showToast(message, type = "info") {
+    let toast = $("#toastContainer");
 
-    if (!container) {
-        container = document.createElement("div");
-        container.id = "toast-container";
-        container.className = "toast-container";
-        document.body.appendChild(container);
+    if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "toastContainer";
+        toast.style.cssText = `
+            position:fixed;
+            right:20px;
+            bottom:20px;
+            z-index:99999;
+            display:flex;
+            flex-direction:column;
+            gap:10px;
+            max-width:calc(100vw - 40px);
+        `;
+        document.body.appendChild(toast);
     }
 
-    const toast = document.createElement("div");
-    toast.className = `toast toast-${type}`;
-    toast.textContent = message;
+    const item = document.createElement("div");
+    item.textContent = message;
+    item.style.cssText = `
+        padding:13px 18px;
+        border-radius:12px;
+        background:${type === "error" ? "#7f1d1d" : type === "success" ? "#14532d" : "#25203b"};
+        color:white;
+        border:1px solid rgba(255,255,255,.15);
+        box-shadow:0 8px 30px rgba(0,0,0,.3);
+        font-size:14px;
+        animation:toastIn .25s ease;
+    `;
 
-    container.appendChild(toast);
+    toast.appendChild(item);
+    setTimeout(() => item.remove(), 3500);
+}
 
-    setTimeout(() => toast.remove(), 4000);
+async function getCsrfToken() {
+    try {
+        const response = await fetch(`${API_BASE}/csrf`, {
+            method: "GET",
+            credentials: "same-origin",
+            headers: { "Accept": "application/json" }
+        });
+
+        const data = await response.json();
+
+        if (data.csrfToken) {
+            csrfToken = data.csrfToken;
+        }
+
+        return csrfToken;
+    } catch (error) {
+        console.error("CSRF initialization failed:", error);
+        return "";
+    }
 }
 
 async function api(path, options = {}) {
-    const config = {
-        method: options.method || "GET",
-        credentials: "same-origin",
-        headers: {
-            "Content-Type": "application/json",
-            ...(options.headers || {})
-        },
-        ...options
+    const method = (options.method || "GET").toUpperCase();
+    const headers = {
+        "Accept": "application/json",
+        ...(options.headers || {})
     };
 
-    if (config.body && typeof config.body !== "string") {
-        config.body = JSON.stringify(config.body);
+    if (options.body && typeof options.body !== "string") {
+        headers["Content-Type"] = "application/json";
+        options.body = JSON.stringify(options.body);
     }
 
-    const response = await fetch(API + path, config);
+    if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+        if (!csrfToken) await getCsrfToken();
 
+        if (csrfToken) {
+            headers["x-csrf-token"] = csrfToken;
+        }
+    }
+
+    const response = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        method,
+        headers,
+        credentials: "same-origin"
+    });
+
+    const contentType = response.headers.get("content-type") || "";
     let data = {};
 
-    try {
+    if (contentType.includes("application/json")) {
         data = await response.json();
-    } catch {
-        data = {};
-    }
-
-    if (response.status === 401) {
-        showLogin();
-        throw new Error("Please login again.");
+    } else {
+        const text = await response.text();
+        data = { message: text || "Unexpected server response." };
     }
 
     if (!response.ok) {
-        throw new Error(data.error || data.message || "Request failed.");
+        const error = new Error(data.message || data.error || `Request failed (${response.status})`);
+        error.status = response.status;
+        error.data = data;
+        throw error;
     }
 
     return data;
 }
 
-async function request(path, method = "GET", body = null) {
-    return api(path, {
-        method,
-        ...(body !== null ? { body } : {})
-    });
+/* =========================================================
+   LOGIN ANIMATIONS
+========================================================= */
+
+function setLoginFeedback(type, message) {
+    const feedback = $("#loginFeedback");
+    const icon = $("#feedbackIcon");
+    const text = $("#feedbackText");
+    const card = $(".login-card");
+
+    if (feedback) {
+        feedback.classList.remove("error", "success");
+        feedback.classList.add(type);
+        feedback.style.display = "flex";
+    }
+
+    if (icon) {
+        icon.textContent = type === "success" ? "✓" : "!";
+    }
+
+    if (text) {
+        text.textContent = message;
+    }
+
+    if (card && type === "error") {
+        card.classList.remove("shake");
+        void card.offsetWidth;
+        card.classList.add("shake");
+    }
 }
 
-/* =========================================================
-   APPLICATION STARTUP
-   ========================================================= */
+function clearLoginFeedback() {
+    const feedback = $("#loginFeedback");
+    const card = $(".login-card");
 
-document.addEventListener("DOMContentLoaded", async () => {
-    bindNavigation();
-    bindGlobalActions();
-    bindForms();
-    bindVoiceControls();
-    bindMusicControls();
-    bindFilterControls();
-
-    try {
-        await checkSession();
-    } catch (error) {
-        console.error(error);
-        showLogin();
+    if (feedback) {
+        feedback.classList.remove("error", "success");
+        feedback.style.display = "none";
     }
-});
 
-async function checkSession() {
+    if (card) card.classList.remove("shake");
+}
+
+function setLoginLoading(loading) {
+    const button = $("#loginButton");
+
+    if (!button) return;
+
+    button.disabled = loading;
+
+    if (!button.dataset.originalText) {
+        button.dataset.originalText = button.textContent.trim();
+    }
+
+    button.textContent = loading
+        ? "AUTHENTICATING..."
+        : button.dataset.originalText;
+}
+
+async function handleLogin(event) {
+    event.preventDefault();
+
+    const username = $("#username")?.value.trim();
+    const password = $("#password")?.value;
+
+    if (!username || !password) {
+        setLoginFeedback("error", "Please enter your username and password.");
+        return;
+    }
+
+    clearLoginFeedback();
+    setLoginLoading(true);
+
     try {
-        const result = await request("/auth/me");
+        const result = await api("/login", {
+            method: "POST",
+            body: { username, password }
+        });
 
-        state.user = result.user;
-
-        if (!state.user) {
-            showLogin();
+        if (!result.success) {
+            setLoginFeedback("error", "INCORRECT — Incorrect username or password.");
             return;
         }
 
+        if (result.csrfToken) {
+            csrfToken = result.csrfToken;
+        }
+
+        currentAccount = result.account || null;
+
+        setLoginFeedback("success", "LOGIN SUCCESSFUL");
+
+        await sleep(700);
+
+        await loadCurrentAccount();
         showDashboard();
-    } catch {
-        showLogin();
+        await loadDashboardData();
+
+        showToast("Welcome to HUKUM DASHBOARD.", "success");
+
+    } catch (error) {
+        if (error.status === 401) {
+            setLoginFeedback("error", "INCORRECT — Incorrect username or password.");
+        } else {
+            setLoginFeedback("error", error.message || "Login failed. Please try again.");
+        }
+    } finally {
+        setLoginLoading(false);
     }
-}
-
-function showLogin() {
-    const login = $("#login-screen");
-    const dashboard = $("#dashboard");
-
-    if (login) login.hidden = false;
-    if (dashboard) dashboard.hidden = true;
-}
-
-function showDashboard() {
-    const login = $("#login-screen");
-    const dashboard = $("#dashboard");
-
-    if (login) login.hidden = true;
-    if (dashboard) dashboard.hidden = false;
-
-    updateUserInterface();
-    navigate("overview");
-    connectRealtime();
-}
-
-function updateUserInterface() {
-    if (!state.user) return;
-
-    const name = state.user.username || "Account";
-    const role = state.user.role || "user";
-
-    $$("[data-user-name]").forEach(el => {
-        el.textContent = name;
-    });
-
-    $$("[data-user-role]").forEach(el => {
-        el.textContent = role.toUpperCase();
-    });
-
-    const superAdmin = role === "superadmin";
-
-    $$("[data-superadmin-only]").forEach(el => {
-        el.hidden = !superAdmin;
-    });
-
-    $$("[data-admin-only]").forEach(el => {
-        el.hidden = !["superadmin", "admin"].includes(role);
-    });
 }
 
 /* =========================================================
-   LOGIN / LOGOUT
-   ========================================================= */
+   AUTHENTICATION AND DASHBOARD DISPLAY
+========================================================= */
 
-async function login(username, password) {
-    try {
-        const result = await request("/auth/login", "POST", {
-            username,
-            password
-        });
+function showDashboard() {
+    const login = $("#loginScreen");
+    const dashboard = $("#dashboard");
 
-        state.user = result.user;
+    if (login) login.style.display = "none";
+    if (dashboard) dashboard.style.display = "flex";
 
-        notify("Login successful.", "success");
-        showDashboard();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
+    updateProfile();
+    connectSocket();
+    navigateTo("overview");
 }
 
-async function logout() {
+function showLogin() {
+    const login = $("#loginScreen");
+    const dashboard = $("#dashboard");
+
+    if (login) login.style.display = "";
+    if (dashboard) dashboard.style.display = "none";
+
+    const password = $("#password");
+    if (password) password.value = "";
+
+    currentAccount = null;
+    currentFeatures = {};
+}
+
+async function loadCurrentAccount() {
+    const result = await api("/me");
+
+    currentAccount = result.account || result.user || result;
+    currentFeatures = currentAccount.features || {};
+
+    updateProfile();
+    applyPermissions();
+}
+
+function updateProfile() {
+    if (!currentAccount) return;
+
+    const name =
+        currentAccount.username ||
+        currentAccount.name ||
+        currentAccount.email ||
+        "Dashboard User";
+
+    const role = currentAccount.role || "user";
+
+    const nameElements = [
+        "#profileName",
+        "#userName",
+        "#accountName",
+        "[data-profile-name]"
+    ];
+
+    const roleElements = [
+        "#profileRole",
+        "#userRole",
+        "#accountRole",
+        "[data-profile-role]"
+    ];
+
+    nameElements.forEach(selector => {
+        $$(selector).forEach(element => {
+            element.textContent = name;
+        });
+    });
+
+    roleElements.forEach(selector => {
+        $$(selector).forEach(element => {
+            element.textContent = role.toUpperCase();
+        });
+    });
+}
+
+function isAdmin() {
+    return currentAccount?.role === "admin";
+}
+
+function hasFeature(feature) {
+    if (isAdmin()) return true;
+    return currentFeatures?.[feature] === true;
+}
+
+function applyPermissions() {
+    const adminOnly = [
+        '[data-admin-only]',
+        '[data-page="admins"]',
+        '[data-page="permissions"]',
+        '[data-page="logs"]',
+        '[data-page="settings"]',
+        '[data-page="master"]'
+    ];
+
+    adminOnly.forEach(selector => {
+        $$(selector).forEach(element => {
+            element.style.display = isAdmin() ? "" : "none";
+        });
+    });
+
+    const featurePages = {
+        "botManager": ["bots"],
+        "tokenManager": ["tokens"]
+    };
+
+    Object.entries(featurePages).forEach(([feature, pages]) => {
+        pages.forEach(page => {
+            $$(`[data-page="${page}"]`).forEach(element => {
+                element.style.display = hasFeature(feature) ? "" : "none";
+            });
+        });
+    });
+}
+
+async function handleLogout() {
     try {
-        await request("/auth/logout", "POST");
+        await api("/logout", { method: "POST" });
     } catch (error) {
-        console.error(error);
+        console.warn("Logout request:", error.message);
     }
 
-    state.user = null;
-
-    if (state.socket) {
-        state.socket.disconnect();
-        state.socket = null;
+    if (socket) {
+        socket.disconnect();
+        socket = null;
     }
 
     showLogin();
-    notify("Logged out successfully.");
+    clearLoginFeedback();
+    showToast("Logged out successfully.", "success");
 }
 
 /* =========================================================
    NAVIGATION
-   ========================================================= */
+========================================================= */
 
-function bindNavigation() {
-    $$("[data-page]").forEach(button => {
-        button.addEventListener("click", () => {
-            navigate(button.dataset.page);
-        });
-    });
+function navigateTo(pageName) {
+    const pageId = `${pageName}Page`;
+    const page = document.getElementById(pageId);
 
-    const menu = $("#menu-toggle");
-
-    if (menu) {
-        menu.addEventListener("click", () => {
-            $("#sidebar")?.classList.toggle("active");
-        });
+    if (!page) {
+        showToast(`Page "${pageName}" was not found.`, "error");
+        return;
     }
-}
 
-async function navigate(section) {
-    state.currentSection = section;
+    if (pageName === "permissions" && !isAdmin()) return;
+    if (pageName === "logs" && !isAdmin()) return;
+    if (pageName === "settings" && !isAdmin()) return;
+    if (pageName === "master" && !isAdmin()) return;
+    if (pageName === "admins" && !isAdmin()) return;
 
-    $$(".page-section").forEach(page => {
-        page.hidden = page.id !== `${section}-page`;
+    if (pageName === "bots" && !hasFeature("botManager")) return;
+    if (pageName === "tokens" && !hasFeature("tokenManager")) return;
+
+    $$("[id$='Page']").forEach(element => {
+        element.style.display = "none";
     });
 
-    $$("[data-page]").forEach(button => {
-        button.classList.toggle(
+    page.style.display = "";
+
+    $$("[data-page]").forEach(element => {
+        element.classList.toggle(
             "active",
-            button.dataset.page === section
+            element.dataset.page === pageName
         );
     });
 
-    const title = $("#page-title");
-
+    const title = $("#pageTitle");
     if (title) {
-        title.textContent = section
-            .replace(/-/g, " ")
-            .replace(/\b\w/g, c => c.toUpperCase());
+        title.textContent = pageName
+            .replace(/([A-Z])/g, " $1")
+            .replace(/^./, char => char.toUpperCase());
     }
 
-    $("#sidebar")?.classList.remove("active");
-
-    await loadSection(section);
-}
-
-async function loadSection(section) {
-    const loaders = {
-        overview: loadOverview,
-        "bot-manager": loadBots,
-        "token-manager": loadBots,
-        "all-accounts": loadAccounts,
-        "admin-manager": loadAccounts,
-        "reseller-manager": loadAccounts,
-        "user-manager": loadAccounts,
-        servers: loadServers,
-        "voice-control": loadServers,
-        "voice-filters": loadFilters,
-        "music-player": loadMusic,
-        announcements: loadAnnouncements,
-        "feature-permissions": loadPermissions,
-        "master-control": loadPermissions,
-        "activity-logs": loadLogs,
-        settings: loadSettings
-    };
-
-    const loader = loaders[section];
-
-    if (!loader) return;
-
-    try {
-        await loader();
-    } catch (error) {
-        console.error(error);
-        notify(error.message, "error");
+    if (pageName === "overview") loadOverview();
+    if (pageName === "bots") loadBots();
+    if (pageName === "tokens") loadBots();
+    if (["accounts", "admins", "resellers", "users"].includes(pageName)) {
+        loadAccounts(pageName);
     }
+    if (pageName === "permissions") loadPermissions();
+    if (pageName === "logs") loadLogs();
+    if (pageName === "settings") loadSettings();
 }
 
 /* =========================================================
    OVERVIEW
-   ========================================================= */
+========================================================= */
+
+function setText(selector, value) {
+    const element = $(selector);
+    if (element) element.textContent = value ?? "0";
+}
 
 async function loadOverview() {
-    const data = await request("/dashboard/stats");
+    try {
+        const result = await api("/overview");
+        const data = result.overview || result.stats || result;
 
-    state.stats = data.stats || data;
+        setText("#totalBots", data.totalBots ?? data.bots ?? 0);
+        setText("#totalAccounts", data.totalAccounts ?? data.accounts ?? 0);
+        setText("#activeBots", data.activeBots ?? data.runningBots ?? 0);
+        setText("#totalUsers", data.totalUsers ?? data.users ?? 0);
 
-    const mapping = {
-        totalAccounts: "total-accounts",
-        totalAdmins: "total-admins",
-        totalResellers: "total-resellers",
-        totalUsers: "total-users",
-        totalBots: "total-bots",
-        onlineBots: "online-bots",
-        offlineBots: "offline-bots",
-        heldAccounts: "held-accounts",
-        heldBots: "held-bots",
-        totalTokenCapacity: "total-token-capacity"
-    };
-
-    Object.entries(mapping).forEach(([key, id]) => {
-        const element = document.getElementById(id);
-
-        if (element) {
-            element.textContent = Number(state.stats[key] || 0);
+        const status = $("#systemStatus");
+        if (status) {
+            status.textContent = "ONLINE";
+            status.classList.add("online");
         }
-    });
+    } catch (error) {
+        console.error("Overview:", error.message);
+        showToast("Could not load overview information.", "error");
+    }
+}
+
+async function loadDashboardData() {
+    await loadOverview();
+
+    if (hasFeature("botManager")) {
+        await loadBots(true);
+    }
+
+    if (isAdmin()) {
+        await loadAccounts("all", true);
+    }
 }
 
 /* =========================================================
    BOT MANAGER
-   ========================================================= */
+========================================================= */
 
-async function loadBots() {
-    const data = await request("/bots");
+async function loadBots(silent = false) {
+    if (!hasFeature("botManager")) return;
 
-    state.bots = data.bots || [];
+    try {
+        const result = await api("/bots");
+        botCache = result.bots || [];
 
-    renderBots();
+        renderBots();
+
+    } catch (error) {
+        console.error("Bots:", error.message);
+
+        if (!silent) {
+            showToast(error.message || "Unable to load bots.", "error");
+        }
+
+        const container = $("#botsList") || $("#botList");
+        if (container) {
+            container.textContent = "Bot information is unavailable.";
+        }
+    }
 }
 
 function renderBots() {
-    const container = $("#bots-list");
-
-    if (!container) return;
-
-    if (!state.bots.length) {
-        container.innerHTML = "<p>No bot accounts found.</p>";
-        return;
-    }
-
-    container.innerHTML = state.bots.map(bot => `
-        <div class="bot-card" data-bot-id="${escapeHTML(bot.id)}">
-            <div class="bot-information">
-                <h3>${escapeHTML(bot.name)}</h3>
-                <span class="status status-${escapeHTML(bot.status)}">
-                    ${escapeHTML(bot.status)}
-                </span>
-                <p>Owner: ${escapeHTML(bot.ownerUsername || "Assigned account")}</p>
-            </div>
-
-            <div class="bot-actions">
-                <button data-action="start" data-id="${escapeHTML(bot.id)}">
-                    Start
-                </button>
-
-                <button data-action="stop" data-id="${escapeHTML(bot.id)}">
-                    Stop
-                </button>
-
-                <button data-action="hold" data-id="${escapeHTML(bot.id)}">
-                    Hold
-                </button>
-
-                <button data-action="activate" data-id="${escapeHTML(bot.id)}">
-                    Activate
-                </button>
-
-                <button data-action="activity" data-id="${escapeHTML(bot.id)}">
-                    Activity
-                </button>
-
-                <button data-action="delete" data-id="${escapeHTML(bot.id)}">
-                    Delete
-                </button>
-            </div>
-        </div>
-    `).join("");
-}
-
-async function addBot(name, token, accountId) {
-    if (!name.trim() || !token.trim()) {
-        notify("Enter bot name and official bot token.", "error");
-        return;
-    }
-
-    try {
-        await request("/bots", "POST", {
-            name: name.trim(),
-            token: token.trim(),
-            accountId: accountId || undefined
-        });
-
-        notify("Bot saved securely.", "success");
-
-        const tokenInput = $("#bot-token");
-        if (tokenInput) tokenInput.value = "";
-
-        await loadBots();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-async function botAction(id, action, extra = {}) {
-    const allowed = [
-        "start",
-        "stop",
-        "hold",
-        "activate",
-        "delete",
-        "activity"
-    ];
-
-    if (!allowed.includes(action)) return;
-
-    if (
-        action === "delete" &&
-        !confirm("Permanently delete this bot and its credentials?")
-    ) return;
-
-    try {
-        const result = await request(
-            `/bots/${encodeURIComponent(id)}/${action}`,
-            "POST",
-            extra
-        );
-
-        notify(result.message || "Bot updated.", "success");
-
-        await loadBots();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-async function updateBotActivity(id, activity) {
-    try {
-        await request(`/bots/${encodeURIComponent(id)}/activity`, "PUT", {
-            activity
-        });
-
-        notify("Bot activity updated.", "success");
-        await loadBots();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-/* =========================================================
-   TOKEN MANAGER
-   ========================================================= */
-
-async function loadTokenUsage() {
-    try {
-        const data = await request("/tokens/usage");
-
-        const used = $("#tokens-used");
-        const maximum = $("#tokens-limit");
-
-        if (used) used.textContent = data.used ?? 0;
-        if (maximum) maximum.textContent = data.maximum ?? 0;
-
-    } catch (error) {
-        console.error(error);
-    }
-}
-
-/* =========================================================
-   ACCOUNT MANAGER
-   ========================================================= */
-
-async function loadAccounts() {
-    const data = await request("/accounts");
-
-    state.accounts = data.accounts || [];
-
-    renderAccounts();
-}
-
-function renderAccounts() {
-    const container = $("#accounts-list");
-
-    if (!container) return;
-
-    if (!state.accounts.length) {
-        container.innerHTML = "<p>No accounts found.</p>";
-        return;
-    }
-
-    container.innerHTML = state.accounts.map(account => `
-        <div class="account-card" data-account-id="${escapeHTML(account.id)}">
-            <div>
-                <h3>${escapeHTML(account.username)}</h3>
-                <p>${escapeHTML(account.role)}</p>
-                <p>Status: ${escapeHTML(account.status)}</p>
-                <p>Tokens:
-                    ${Number(account.usedTokens || 0)}
-                    /
-                    ${Number(account.tokenLimit || 0)}
-                </p>
-                <p>Expiry: ${escapeHTML(account.expiryDate || "None")}</p>
-            </div>
-
-            <div class="account-actions">
-                <button data-account-action="hold" data-id="${escapeHTML(account.id)}">
-                    Hold
-                </button>
-
-                <button data-account-action="activate" data-id="${escapeHTML(account.id)}">
-                    Activate
-                </button>
-
-                <button data-account-action="edit" data-id="${escapeHTML(account.id)}">
-                    Edit
-                </button>
-
-                <button data-account-action="reset-password" data-id="${escapeHTML(account.id)}">
-                    Reset Password
-                </button>
-
-                <button data-account-action="delete" data-id="${escapeHTML(account.id)}">
-                    Delete
-                </button>
-            </div>
-        </div>
-    `).join("");
-}
-
-async function createAccount(details) {
-    try {
-        await request("/accounts", "POST", details);
-
-        notify("Account created.", "success");
-        await loadAccounts();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-async function accountAction(id, action, details = {}) {
-    const allowed = [
-        "hold",
-        "activate",
-        "edit",
-        "reset-password",
-        "delete"
-    ];
-
-    if (!allowed.includes(action)) return;
-
-    if (
-        action === "delete" &&
-        !confirm("Permanently delete this account?")
-    ) return;
-
-    try {
-        const method = action === "edit" ? "PUT" : "POST";
-
-        const result = await request(
-            `/accounts/${encodeURIComponent(id)}/${action}`,
-            method,
-            details
-        );
-
-        notify(result.message || "Account updated.", "success");
-
-        await loadAccounts();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-async function setTokenLimit(accountId, limit) {
-    const value = Number(limit);
-
-    if (!Number.isInteger(value) || value < 0 || value > 100) {
-        notify("Token limit must be between 0 and 100.", "error");
-        return;
-    }
-
-    try {
-        await request(
-            `/accounts/${encodeURIComponent(accountId)}/token-limit`,
-            "PUT",
-            { limit: value }
-        );
-
-        notify("Token limit updated.", "success");
-        await loadAccounts();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-/* =========================================================
-   ACCOUNT SEARCH AND FILTERS
-   ========================================================= */
-
-function filterAccounts(search = "", filter = "all") {
-    const query = search.toLowerCase();
-
-    const filtered = state.accounts.filter(account => {
-        const matchesSearch =
-            account.username?.toLowerCase().includes(query) ||
-            account.id?.toLowerCase().includes(query);
-
-        const matchesFilter =
-            filter === "all" ||
-            account.role === filter ||
-            account.status === filter;
-
-        return matchesSearch && matchesFilter;
+    const containers = [
+        $("#botsList"),
+        $("#botList"),
+        $("#tokenBotsList")
+    ].filter(Boolean);
+
+    const html = botCache.length
+        ? botCache.map(bot => {
+            const id = encodeURIComponent(bot.id);
+            const name = escapeHTML(bot.name || "Unnamed Bot");
+            const status = escapeHTML(bot.status || "stopped");
+
+            return `
+                <div class="bot-card" data-bot-id="${id}">
+                    <div class="bot-card-info">
+                        <strong>${name}</strong>
+                        <span class="bot-status">${status.toUpperCase()}</span>
+                    </div>
+
+                    <div class="bot-card-actions">
+                        <button type="button" data-action="start-bot" data-id="${id}">
+                            Start
+                        </button>
+                        <button type="button" data-action="stop-bot" data-id="${id}">
+                            Stop
+                        </button>
+                        ${isAdmin() ? `
+                            <button type="button" data-action="hold-bot" data-id="${id}">
+                                Hold
+                            </button>
+                        ` : ""}
+                        <button type="button" data-action="bot-activity" data-id="${id}">
+                            Activity
+                        </button>
+                        ${isAdmin() ? `
+                            <button type="button" data-action="delete-bot" data-id="${id}">
+                                Delete
+                            </button>
+                        ` : ""}
+                    </div>
+                </div>
+            `;
+        }).join("")
+        : `<p class="empty-state">No bots added yet.</p>`;
+
+    containers.forEach(container => {
+        container.innerHTML = html;
     });
+}
 
-    const original = state.accounts;
+async function addBot(event) {
+    event.preventDefault();
 
-    state.accounts = filtered;
-    renderAccounts();
-    state.accounts = original;
+    const name = $("#botName")?.value.trim();
+    const token = $("#botToken")?.value.trim();
+
+    if (!name || !token) {
+        showToast("Enter bot name and bot token.", "error");
+        return;
+    }
+
+    try {
+        await api("/bots", {
+            method: "POST",
+            body: { name, token }
+        });
+
+        if ($("#botName")) $("#botName").value = "";
+        if ($("#botToken")) $("#botToken").value = "";
+
+        showToast("Bot saved successfully.", "success");
+        await loadBots();
+        await loadOverview();
+
+    } catch (error) {
+        showToast(error.message || "Unable to save bot.", "error");
+    }
+}
+
+async function botAction(action, id) {
+    const encodedId = encodeURIComponent(id);
+
+    try {
+        if (action === "start-bot") {
+            await api(`/bots/${encodedId}/start`, { method: "POST" });
+            showToast("Bot start request completed.", "success");
+        }
+
+        if (action === "stop-bot") {
+            await api(`/bots/${encodedId}/stop`, { method: "POST" });
+            showToast("Bot stop request completed.", "success");
+        }
+
+        if (action === "hold-bot") {
+            if (!isAdmin()) return;
+
+            await api(`/bots/${encodedId}`, {
+                method: "PATCH",
+                body: { held: true }
+            });
+
+            showToast("Bot hold setting updated.", "success");
+        }
+
+        if (action === "delete-bot") {
+            if (!isAdmin()) return;
+
+            if (!confirm("Delete this bot from the dashboard?")) return;
+
+            await api(`/bots/${encodedId}`, { method: "DELETE" });
+            showToast("Bot deleted.", "success");
+        }
+
+        if (action === "bot-activity") {
+            const message = prompt("Enter activity message:");
+            if (!message) return;
+
+            await api(`/bots/${encodedId}/activity`, {
+                method: "POST",
+                body: { message }
+            });
+
+            showToast("Activity message saved.", "success");
+        }
+
+        await loadBots();
+        await loadOverview();
+
+    } catch (error) {
+        showToast(error.message || "Bot action failed.", "error");
+    }
+}
+
+/* =========================================================
+   ACCOUNT MANAGEMENT
+========================================================= */
+
+async function loadAccounts(view = "all", silent = false) {
+    try {
+        const result = await api("/accounts");
+        accountCache = result.accounts || [];
+
+        renderAccounts(view);
+
+    } catch (error) {
+        console.error("Accounts:", error.message);
+
+        if (!silent) {
+            showToast(error.message || "Unable to load accounts.", "error");
+        }
+    }
+}
+
+function renderAccounts(view = "all") {
+    let accounts = [...accountCache];
+
+    if (view === "admins") {
+        accounts = accounts.filter(account => account.role === "admin");
+    } else if (view === "resellers") {
+        accounts = accounts.filter(account => account.role === "reseller");
+    } else if (view === "users") {
+        accounts = accounts.filter(account => account.role === "user");
+    }
+
+    const search = $("#accountSearch")?.value.toLowerCase().trim();
+
+    if (search) {
+        accounts = accounts.filter(account =>
+            String(account.username || "").toLowerCase().includes(search) ||
+            String(account.role || "").toLowerCase().includes(search)
+        );
+    }
+
+    const container =
+        $("#accountsList") ||
+        $("#accountList") ||
+        $("#usersList");
+
+    if (!container) return;
+
+    container.innerHTML = accounts.length
+        ? accounts.map(account => {
+            const id = encodeURIComponent(account.id);
+            const username = escapeHTML(account.username);
+            const role = escapeHTML(account.role);
+            const status = escapeHTML(account.status || "active");
+
+            return `
+                <div class="account-card" data-account-id="${id}">
+                    <div>
+                        <strong>${username}</strong>
+                        <span>${role.toUpperCase()}</span>
+                        <span>${status.toUpperCase()}</span>
+                    </div>
+
+                    ${isAdmin() ? `
+                        <div class="account-actions">
+                            <button type="button"
+                                data-action="account-features"
+                                data-id="${id}">
+                                Features
+                            </button>
+                            <button type="button"
+                                data-action="account-status"
+                                data-id="${id}">
+                                Hold / Activate
+                            </button>
+                            <button type="button"
+                                data-action="delete-account"
+                                data-id="${id}">
+                                Delete
+                            </button>
+                        </div>
+                    ` : ""}
+                </div>
+            `;
+        }).join("")
+        : `<p class="empty-state">No accounts found.</p>`;
+}
+
+async function createAccount(event) {
+    event.preventDefault();
+
+    const username = $("#newUsername")?.value.trim();
+    const password = $("#newPassword")?.value;
+    const role = $("#newRole")?.value || "user";
+    const tokenLimit = Number($("#newLimit")?.value || 0);
+
+    if (!username || !password) {
+        showToast("Enter username and password.", "error");
+        return;
+    }
+
+    try {
+        await api("/accounts", {
+            method: "POST",
+            body: {
+                username,
+                password,
+                role,
+                tokenLimit
+            }
+        });
+
+        if ($("#newUsername")) $("#newUsername").value = "";
+        if ($("#newPassword")) $("#newPassword").value = "";
+        if ($("#newLimit")) $("#newLimit").value = "";
+
+        showToast("Account created successfully.", "success");
+        await loadAccounts("all");
+        await loadOverview();
+
+    } catch (error) {
+        showToast(error.message || "Account creation failed.", "error");
+    }
+}
+
+async function accountAction(action, id) {
+    if (!isAdmin()) {
+        showToast("Admin permission required.", "error");
+        return;
+    }
+
+    const encodedId = encodeURIComponent(id);
+
+    try {
+        if (action === "delete-account") {
+            if (!confirm("Permanently delete this account?")) return;
+
+            await api(`/accounts/${encodedId}`, {
+                method: "DELETE"
+            });
+
+            showToast("Account deleted.", "success");
+        }
+
+        if (action === "account-status") {
+            const account = accountCache.find(item => String(item.id) === String(id));
+            if (!account) return;
+
+            const nextStatus = account.status === "hold" ? "active" : "hold";
+
+            await api(`/accounts/${encodedId}`, {
+                method: "PATCH",
+                body: { status: nextStatus }
+            });
+
+            showToast(`Account status: ${nextStatus}`, "success");
+        }
+
+        if (action === "account-features") {
+            openFeatureEditor(id);
+            return;
+        }
+
+        await loadAccounts("all");
+        await loadOverview();
+
+    } catch (error) {
+        showToast(error.message || "Account action failed.", "error");
+    }
 }
 
 /* =========================================================
    FEATURE PERMISSIONS
-   ========================================================= */
+========================================================= */
 
-const FEATURES = [
-    "botManager",
-    "tokenManager",
-    "serverManagement",
-    "voiceControl",
-    "voiceFilters",
-    "musicPlayer",
-    "audioUpload",
-    "announcements",
-    "repeatCount",
-    "delaySettings"
-];
+const FEATURE_LABELS = {
+    botManager: "Bot Manager",
+    tokenManager: "Token Manager",
+    voiceControl: "Voice Control",
+    voiceFilters: "Voice Filters",
+    musicPlayer: "Music Player",
+    announcements: "Announcements"
+};
+
+function openFeatureEditor(accountId) {
+    const account = accountCache.find(item => String(item.id) === String(accountId));
+
+    if (!account) {
+        showToast("Account not found.", "error");
+        return;
+    }
+
+    const current = account.features || {};
+
+    const choices = Object.entries(FEATURE_LABELS).map(([key, label]) => {
+        const enabled = current[key] === true;
+        return `${enabled ? "[x]" : "[ ]"} ${label}`;
+    });
+
+    const answer = prompt(
+        `Feature permissions for ${account.username}\n\n` +
+        choices.join("\n") +
+        "\n\nEnter enabled feature keys separated by commas.\n" +
+        "Available: " + Object.keys(FEATURE_LABELS).join(", ")
+    );
+
+    if (answer === null) return;
+
+    const selected = answer
+        .split(",")
+        .map(value => value.trim())
+        .filter(Boolean);
+
+    const features = {};
+
+    Object.keys(FEATURE_LABELS).forEach(key => {
+        features[key] = selected.includes(key);
+    });
+
+    saveFeatures(accountId, features);
+}
+
+async function saveFeatures(accountId, features) {
+    try {
+        await api(`/accounts/${encodeURIComponent(accountId)}/features`, {
+            method: "PUT",
+            body: { features }
+        });
+
+        showToast("Feature permissions updated.", "success");
+        await loadAccounts("all");
+
+    } catch (error) {
+        showToast(error.message || "Could not update permissions.", "error");
+    }
+}
 
 async function loadPermissions() {
-    const data = await request("/permissions");
+    if (!isAdmin()) return;
 
-    renderPermissions(data.permissions || []);
-}
+    await loadAccounts("all", true);
 
-function renderPermissions(permissions) {
-    const container = $("#permissions-list");
-
+    const container = $("#permissionsList");
     if (!container) return;
 
-    if (!permissions.length) {
-        container.innerHTML = "<p>No permission records found.</p>";
-        return;
-    }
-
-    container.innerHTML = permissions.map(item => `
+    container.innerHTML = accountCache.map(account => `
         <div class="permission-card">
-            <h3>${escapeHTML(item.username)}</h3>
-
-            ${FEATURES.map(feature => `
-                <label class="permission-row">
-                    ${escapeHTML(feature)}
-
-                    <input
-                        type="checkbox"
-                        data-permission-user="${escapeHTML(item.userId)}"
-                        data-feature="${escapeHTML(feature)}"
-                        ${item.features?.[feature] ? "checked" : ""}
-                    >
-                </label>
-            `).join("")}
+            <strong>${escapeHTML(account.username)}</strong>
+            <span>${escapeHTML(account.role)}</span>
+            <button type="button"
+                data-action="account-features"
+                data-id="${encodeURIComponent(account.id)}">
+                Manage Features
+            </button>
         </div>
-    `).join("");
-}
-
-async function updatePermission(userId, feature, enabled) {
-    try {
-        await request("/permissions", "PUT", {
-            userId,
-            feature,
-            enabled
-        });
-
-        notify("Permission updated.", "success");
-
-    } catch (error) {
-        notify(error.message, "error");
-        await loadPermissions();
-    }
-}
-
-async function masterControl(enabled) {
-    if (!confirm(
-        `${enabled ? "Enable" : "Disable"} all managed features?`
-    )) return;
-
-    try {
-        await request("/permissions/master", "POST", {
-            enabled
-        });
-
-        notify("Master permissions updated.", "success");
-        await loadPermissions();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-/* =========================================================
-   DISCORD SERVERS
-   ========================================================= */
-
-async function loadServers() {
-    const data = await request("/discord/servers");
-
-    state.servers = data.servers || [];
-
-    renderServers();
-}
-
-function renderServers() {
-    const serverSelect = $("#server-select");
-
-    if (!serverSelect) return;
-
-    serverSelect.innerHTML = `
-        <option value="">Select Server</option>
-        ${state.servers.map(server => `
-            <option value="${escapeHTML(server.id)}">
-                ${escapeHTML(server.name)}
-            </option>
-        `).join("")}
-    `;
-
-    const savedServer = serverSelect.value;
-
-    if (savedServer) {
-        loadChannels(savedServer);
-    }
-}
-
-async function loadChannels(serverId) {
-    if (!serverId) return;
-
-    try {
-        const data = await request(
-            `/discord/servers/${encodeURIComponent(serverId)}/channels`
-        );
-
-        const select = $("#channel-select");
-
-        if (!select) return;
-
-        select.innerHTML = `
-            <option value="">Select Voice Channel</option>
-            ${(data.channels || []).map(channel => `
-                <option value="${escapeHTML(channel.id)}">
-                    ${escapeHTML(channel.name)}
-                </option>
-            `).join("")}
-        `;
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-/* =========================================================
-   VOICE CONTROL
-   ========================================================= */
-
-function bindVoiceControls() {
-    $("#server-select")?.addEventListener("change", event => {
-        loadChannels(event.target.value);
-    });
-
-    $("#volume-slider")?.addEventListener("input", event => {
-        const volume = Number(event.target.value);
-
-        state.voice.volume = Math.max(0, Math.min(100, volume));
-
-        const display = $("#volume-value");
-
-        if (display) {
-            display.textContent = `${state.voice.volume}%`;
-        }
-    });
-
-    $("#volume-slider")?.addEventListener("change", () => {
-        setVolume(state.voice.volume);
-    });
-}
-
-async function voiceAction(action) {
-    const allowed = ["join", "leave", "reconnect", "mute", "unmute"];
-
-    if (!allowed.includes(action)) return;
-
-    const serverId = $("#server-select")?.value;
-    const channelId = $("#channel-select")?.value;
-
-    if (["join", "reconnect"].includes(action) && (!serverId || !channelId)) {
-        notify("Select a server and voice channel.", "error");
-        return;
-    }
-
-    try {
-        const result = await request(`/voice/${action}`, "POST", {
-            serverId,
-            channelId
-        });
-
-        if (action === "join" || action === "reconnect") {
-            state.voice.connected = true;
-        }
-
-        if (action === "leave") {
-            state.voice.connected = false;
-        }
-
-        updateVoiceStatus(result);
-        notify(result.message || "Voice control updated.", "success");
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-async function setVolume(volume) {
-    const safeVolume = Math.max(0, Math.min(100, Number(volume)));
-
-    try {
-        await request("/voice/volume", "PUT", {
-            volume: safeVolume
-        });
-
-        state.voice.volume = safeVolume;
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-function updateVoiceStatus(data = {}) {
-    const status = $("#voice-status");
-
-    if (!status) return;
-
-    status.textContent =
-        data.status ||
-        (state.voice.connected ? "Connected" : "Disconnected");
-
-    status.className = state.voice.connected
-        ? "status status-online"
-        : "status status-offline";
-}
-
-/* =========================================================
-   VOICE FILTERS
-   ========================================================= */
-
-async function loadFilters() {
-    const data = await request("/voice/filters");
-
-    renderFilters(data.filters || []);
-}
-
-function renderFilters(filters) {
-    const container = $("#filters-list");
-
-    if (!container) return;
-
-    container.innerHTML = filters.map(filter => `
-        <div class="filter-card">
-            <h3>${escapeHTML(filter.name)}</h3>
-
-            <label>
-                <input
-                    type="checkbox"
-                    data-filter="${escapeHTML(filter.id)}"
-                    ${filter.enabled ? "checked" : ""}
-                >
-                Enabled
-            </label>
-
-            <input
-                type="range"
-                min="0"
-                max="100"
-                value="${Number(filter.intensity || 0)}"
-                data-intensity="${escapeHTML(filter.id)}"
-            >
-
-            <span>${Number(filter.intensity || 0)}%</span>
-        </div>
-    `).join("");
-}
-
-async function updateFilter(id, enabled, intensity) {
-    try {
-        await request(`/voice/filters/${encodeURIComponent(id)}`, "PUT", {
-            enabled,
-            intensity: Math.max(0, Math.min(100, Number(intensity)))
-        });
-
-        notify("Voice filter saved.", "success");
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-async function resetFilters() {
-    try {
-        await request("/voice/filters/reset", "POST");
-
-        await loadFilters();
-
-        notify("Voice filters reset.", "success");
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-/* =========================================================
-   MUSIC PLAYER
-   ========================================================= */
-
-async function loadMusic() {
-    const data = await request("/music");
-
-    state.music = {
-        ...state.music,
-        ...data
-    };
-
-    renderMusic();
-}
-
-function renderMusic() {
-    const current = $("#current-song");
-
-    if (current) {
-        current.textContent = state.music.currentSong || "Nothing playing";
-    }
-
-    const status = $("#music-status");
-
-    if (status) {
-        status.textContent = state.music.status || "stopped";
-    }
-
-    const queue = $("#music-queue");
-
-    if (queue) {
-        queue.innerHTML = (state.music.queue || []).map((song, index) => `
-            <div class="queue-item">
-                ${index + 1}. ${escapeHTML(song.title || song.name)}
-            </div>
-        `).join("") || "<p>Queue is empty.</p>";
-    }
-}
-
-async function musicAction(action, details = {}) {
-    const allowed = [
-        "play",
-        "pause",
-        "resume",
-        "stop",
-        "skip",
-        "repeat",
-        "clear-queue"
-    ];
-
-    if (!allowed.includes(action)) return;
-
-    try {
-        const result = await request(
-            `/music/${action}`,
-            "POST",
-            details
-        );
-
-        notify(result.message || "Music updated.", "success");
-
-        await loadMusic();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-async function addMusic(source) {
-    if (!source.trim()) {
-        notify("Enter a song name or supported music URL.", "error");
-        return;
-    }
-
-    await musicAction("play", { source });
-}
-
-/* =========================================================
-   AUDIO UPLOAD
-   ========================================================= */
-
-async function uploadAudio(file) {
-    if (!file) return;
-
-    const maxSize = 10 * 1024 * 1024;
-
-    if (file.size > maxSize) {
-        notify("Maximum audio upload size is 10 MB.", "error");
-        return;
-    }
-
-    const allowedTypes = [
-        "audio/mpeg",
-        "audio/wav",
-        "audio/ogg",
-        "audio/mp4"
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-        notify("Unsupported audio format.", "error");
-        return;
-    }
-
-    const formData = new FormData();
-    formData.append("audio", file);
-
-    try {
-        const response = await fetch(`${API}/music/upload`, {
-            method: "POST",
-            credentials: "same-origin",
-            body: formData
-        });
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.error || "Upload failed.");
-        }
-
-        notify("Audio uploaded successfully.", "success");
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
-}
-
-/* =========================================================
-   ANNOUNCEMENTS
-   ========================================================= */
-
-async function loadAnnouncements() {
-    const data = await request("/announcements");
-
-    renderAnnouncements(data.announcements || []);
-}
-
-function renderAnnouncements(items) {
-    const container = $("#announcement-history");
-
-    if (!container) return;
-
-    container.innerHTML = items.map(item => `
-        <div class="announcement-item">
-            <p>${escapeHTML(item.message)}</p>
-            <small>${escapeHTML(item.status)}</small>
-        </div>
-    `).join("") || "<p>No announcement history.</p>";
-}
-
-async function announcementAction(action, details = {}) {
-    const allowed = [
-        "preview",
-        "start",
-        "stop",
-        "enable",
-        "disable"
-    ];
-
-    if (!allowed.includes(action)) return;
-
-    try {
-        const result = await request(
-            `/announcements/${action}`,
-            "POST",
-            details
-        );
-
-        notify(result.message || "Announcement updated.", "success");
-
-        await loadAnnouncements();
-
-    } catch (error) {
-        notify(error.message, "error");
-    }
+    `).join("") || "<p>No accounts available.</p>";
 }
 
 /* =========================================================
    ACTIVITY LOGS
-   ========================================================= */
+========================================================= */
 
 async function loadLogs() {
-    const data = await request("/logs");
+    if (!isAdmin()) return;
 
-    state.logs = data.logs || [];
+    try {
+        const result = await api("/logs");
+        const logs = result.logs || [];
+        const container = $("#logsList") || $("#activityLogs");
 
-    renderLogs();
-}
+        if (!container) return;
 
-function renderLogs() {
-    const container = $("#activity-list");
+        container.innerHTML = logs.length
+            ? logs.map(log => `
+                <div class="log-item">
+                    <strong>${escapeHTML(log.action || log.event || "Activity")}</strong>
+                    <span>${escapeHTML(log.username || "System")}</span>
+                    <small>${escapeHTML(log.created_at || log.createdAt || "")}</small>
+                </div>
+            `).join("")
+            : "<p>No activity logs found.</p>";
 
-    if (!container) return;
-
-    container.innerHTML = state.logs.map(log => `
-        <div class="activity-item">
-            <strong>${escapeHTML(log.action)}</strong>
-            <p>${escapeHTML(log.description || "")}</p>
-            <small>${escapeHTML(log.createdAt || "")}</small>
-        </div>
-    `).join("") || "<p>No activity recorded.</p>";
+    } catch (error) {
+        showToast(error.message || "Could not load activity logs.", "error");
+    }
 }
 
 /* =========================================================
    SETTINGS
-   ========================================================= */
+========================================================= */
 
 async function loadSettings() {
-    const data = await request("/settings");
+    if (!isAdmin()) return;
 
-    const container = $("#settings-content");
-
-    if (container && data.settings) {
-        const timezone = $("#timezone");
-
-        if (timezone) {
-            timezone.value = data.settings.timezone || "UTC";
-        }
-    }
-}
-
-async function saveSettings(settings) {
     try {
-        await request("/settings", "PUT", settings);
+        const result = await api("/settings");
+        const settings = result.settings || result;
 
-        notify("Settings saved.", "success");
+        if ($("#siteName") && settings.siteName) {
+            $("#siteName").value = settings.siteName;
+        }
+
+        if ($("#maintenanceMode")) {
+            $("#maintenanceMode").checked =
+                settings.maintenanceMode === true ||
+                settings.maintenanceMode === "true";
+        }
 
     } catch (error) {
-        notify(error.message, "error");
+        console.error("Settings:", error.message);
+    }
+}
+
+async function saveSettings(event) {
+    if (event) event.preventDefault();
+
+    if (!isAdmin()) return;
+
+    const settings = {
+        siteName: $("#siteName")?.value.trim() || "HUKUM DASHBOARD",
+        maintenanceMode: $("#maintenanceMode")?.checked || false
+    };
+
+    try {
+        await api("/settings", {
+            method: "PUT",
+            body: settings
+        });
+
+        showToast("Settings saved.", "success");
+
+    } catch (error) {
+        showToast(error.message || "Settings could not be saved.", "error");
     }
 }
 
 /* =========================================================
-   REALTIME SOCKET CONNECTION
-   ========================================================= */
+   MASTER CONTROL
+========================================================= */
 
-function connectRealtime() {
-    if (typeof window.io !== "function") return;
+async function setAllFeatures(enabled) {
+    if (!isAdmin()) {
+        showToast("Admin permission required.", "error");
+        return;
+    }
 
-    if (state.socket?.connected) return;
+    if (!confirm(
+        enabled
+            ? "Enable all dashboard features for all accounts?"
+            : "Disable all dashboard features for all accounts?"
+    )) return;
 
-    state.socket = window.io({
-        transports: ["websocket", "polling"],
-        withCredentials: true
-    });
+    try {
+        await loadAccounts("all", true);
 
-    state.socket.on("connect", () => {
-        console.log("Dashboard realtime connected.");
-    });
+        const features = {};
 
-    state.socket.on("disconnect", () => {
-        console.log("Dashboard realtime disconnected.");
-    });
+        Object.keys(FEATURE_LABELS).forEach(key => {
+            features[key] = enabled;
+        });
 
-    state.socket.on("bot:update", () => {
-        if (["overview", "bot-manager", "token-manager"].includes(
-            state.currentSection
-        )) {
-            loadSection(state.currentSection);
+        for (const account of accountCache) {
+            if (account.role === "admin") continue;
+
+            await api(`/accounts/${encodeURIComponent(account.id)}/features`, {
+                method: "PUT",
+                body: { features }
+            });
         }
-    });
 
-    state.socket.on("stats:update", () => {
-        if (state.currentSection === "overview") {
-            loadOverview();
-        }
-    });
+        showToast(
+            enabled ? "Features enabled." : "Features disabled.",
+            "success"
+        );
 
-    state.socket.on("voice:update", data => {
-        updateVoiceStatus(data);
-    });
+        await loadAccounts("all");
+        await loadPermissions();
 
-    state.socket.on("announcement:update", () => {
-        if (state.currentSection === "announcements") {
-            loadAnnouncements();
-        }
-    });
+    } catch (error) {
+        showToast(error.message || "Master control operation failed.", "error");
+    }
 }
 
 /* =========================================================
-   GLOBAL EVENT HANDLERS
-   ========================================================= */
+   VOICE / MUSIC / ANNOUNCEMENT PLACEHOLDER HANDLERS
+========================================================= */
 
-function bindGlobalActions() {
-    document.addEventListener("click", event => {
-        const botButton = event.target.closest("[data-action]");
+function unavailableIntegration(feature) {
+    showToast(
+        `${feature} integration is not configured in this build.`,
+        "info"
+    );
+}
 
-        if (botButton) {
-            const id = botButton.dataset.id;
-            const action = botButton.dataset.action;
+function setupPlaceholderControls() {
+    const unavailableButtons = [
+        "#connectVoice",
+        "#disconnectVoice",
+        "#joinVoice",
+        "#leaveVoice",
+        "#playMusic",
+        "#pauseMusic",
+        "#resumeMusic",
+        "#stopMusic",
+        "#applyVoiceFilter",
+        "#uploadAudio",
+        "#playAnnouncement",
+        "#refreshServers"
+    ];
 
-            if (action === "activity") {
-                const activity = prompt("Enter bot activity:");
+    unavailableButtons.forEach(selector => {
+        const element = $(selector);
+        if (!element) return;
 
-                if (activity !== null) {
-                    updateBotActivity(id, activity);
-                }
+        element.addEventListener("click", event => {
+            event.preventDefault();
+            unavailableIntegration("This feature");
+        });
+    });
 
+    const volume = $("#volume");
+    const volumeValue = $("#volumeValue");
+
+    if (volume && volumeValue) {
+        volume.addEventListener("input", () => {
+            volumeValue.textContent = volume.value;
+        });
+    }
+
+    const preview = $("#previewAnnouncement");
+
+    if (preview) {
+        preview.addEventListener("click", () => {
+            const message =
+                $("#announcementText")?.value.trim() ||
+                $("#announcementMessage")?.value.trim();
+
+            if (!message) {
+                showToast("Enter announcement text first.", "error");
                 return;
             }
 
-            botAction(id, action);
-            return;
-        }
-
-        const accountButton = event.target.closest("[data-account-action]");
-
-        if (accountButton) {
-            accountAction(
-                accountButton.dataset.id,
-                accountButton.dataset.accountAction
-            );
-
-            return;
-        }
-
-        const permission = event.target.closest("[data-feature]");
-
-        if (
-            permission &&
-            permission.type === "checkbox" &&
-            permission.dataset.permissionUser
-        ) {
-            updatePermission(
-                permission.dataset.permissionUser,
-                permission.dataset.feature,
-                permission.checked
-            );
-
-            return;
-        }
-
-        const filter = event.target.closest("[data-filter]");
-
-        if (filter && filter.type === "checkbox") {
-            const id = filter.dataset.filter;
-            const intensity = $(`[data-intensity="${CSS.escape(id)}"]`);
-
-            updateFilter(
-                id,
-                filter.checked,
-                intensity?.value || 0
-            );
-        }
-    });
-
-    document.addEventListener("change", event => {
-        const intensity = event.target.closest("[data-intensity]");
-
-        if (intensity) {
-            const id = intensity.dataset.intensity;
-            const enabled = $(`[data-filter="${CSS.escape(id)}"]`)?.checked;
-
-            updateFilter(id, Boolean(enabled), intensity.value);
-        }
-    });
-}
-
-/* =========================================================
-   FORM HANDLERS
-   ========================================================= */
-
-function bindForms() {
-    $("#login-form")?.addEventListener("submit", event => {
-        event.preventDefault();
-
-        const username = $("#login-username")?.value || "";
-        const password = $("#login-password")?.value || "";
-
-        login(username, password);
-    });
-
-    $("#logout-button")?.addEventListener("click", logout);
-
-    $("#add-bot-form")?.addEventListener("submit", event => {
-        event.preventDefault();
-
-        addBot(
-            $("#bot-name")?.value || "",
-            $("#bot-token")?.value || "",
-            $("#account-assignment")?.value || ""
-        );
-    });
-
-    $("#create-account-form")?.addEventListener("submit", event => {
-        event.preventDefault();
-
-        createAccount({
-            username: $("#new-username")?.value,
-            password: $("#new-password")?.value,
-            role: $("#new-role")?.value,
-            tokenLimit: Number($("#new-token-limit")?.value || 0),
-            expiryDate: $("#new-expiry")?.value || null
+            showToast("Announcement preview: " + message, "info");
         });
-    });
-
-    $("#account-search")?.addEventListener("input", event => {
-        filterAccounts(
-            event.target.value,
-            $("#account-filter")?.value || "all"
-        );
-    });
-
-    $("#account-filter")?.addEventListener("change", event => {
-        filterAccounts(
-            $("#account-search")?.value || "",
-            event.target.value
-        );
-    });
-
-    $("#master-enable")?.addEventListener("click", () => {
-        masterControl(true);
-    });
-
-    $("#master-disable")?.addEventListener("click", () => {
-        masterControl(false);
-    });
-
-    $("#audio-upload")?.addEventListener("change", event => {
-        uploadAudio(event.target.files?.[0]);
-    });
-
-    $("#save-settings")?.addEventListener("click", () => {
-        saveSettings({
-            timezone: $("#timezone")?.value || "UTC"
-        });
-    });
-
-    $("#filter-reset")?.addEventListener("click", resetFilters);
-}
-
-/* =========================================================
-   MUSIC CONTROLS
-   ========================================================= */
-
-function bindMusicControls() {
-    $("#music-play")?.addEventListener("click", () => {
-        addMusic($("#music-source")?.value || "");
-    });
-
-    $("#music-pause")?.addEventListener("click", () => {
-        musicAction("pause");
-    });
-
-    $("#music-resume")?.addEventListener("click", () => {
-        musicAction("resume");
-    });
-
-    $("#music-stop")?.addEventListener("click", () => {
-        musicAction("stop");
-    });
-
-    $("#music-skip")?.addEventListener("click", () => {
-        musicAction("skip");
-    });
-
-    $("#music-repeat")?.addEventListener("click", () => {
-        musicAction("repeat");
-    });
-
-    $("#music-clear")?.addEventListener("click", () => {
-        musicAction("clear-queue");
-    });
-}
-
-/* =========================================================
-   ANNOUNCEMENT CONTROLS
-   ========================================================= */
-
-document.addEventListener("click", event => {
-    const button = event.target.closest("[data-announcement-action]");
-
-    if (!button) return;
-
-    const action = button.dataset.announcementAction;
-
-    announcementAction(action, {
-        message: $("#announcement-message")?.value || "",
-        count: Number($("#announcement-count")?.value || 1),
-        delay: Number($("#announcement-delay")?.value || 30),
-        serverId: $("#server-select")?.value || "",
-        channelId: $("#channel-select")?.value || ""
-    });
-});
-
-/* =========================================================
-   VOICE BUTTON CONTROLS
-   ========================================================= */
-
-document.addEventListener("click", event => {
-    const button = event.target.closest("[data-voice-action]");
-
-    if (!button) return;
-
-    voiceAction(button.dataset.voiceAction);
-});
-
-/* =========================================================
-   BOT STATUS REFRESH
-   ========================================================= */
-
-$("#refresh-bots")?.addEventListener("click", async () => {
-    try {
-        await loadBots();
-        notify("Bot status refreshed.", "success");
-    } catch (error) {
-        notify(error.message, "error");
     }
-});
+}
 
 /* =========================================================
-   TOKEN USAGE REFRESH
-   ========================================================= */
+   SOCKET CONNECTION
+========================================================= */
 
-$("#refresh-token-usage")?.addEventListener("click", loadTokenUsage);
+function connectSocket() {
+    if (typeof io !== "function" || socket) return;
+
+    try {
+        socket = io({
+            withCredentials: true
+        });
+
+        socket.on("connect", () => {
+            const status = $("#connectionStatus");
+            if (status) status.textContent = "CONNECTED";
+        });
+
+        socket.on("disconnect", () => {
+            const status = $("#connectionStatus");
+            if (status) status.textContent = "DISCONNECTED";
+        });
+
+        socket.on("connect_error", error => {
+            console.warn("Socket connection:", error.message);
+        });
+
+    } catch (error) {
+        console.warn("Socket unavailable:", error.message);
+    }
+}
 
 /* =========================================================
-   ERROR HANDLING
-   ========================================================= */
+   EVENT LISTENERS
+========================================================= */
 
-window.addEventListener("unhandledrejection", event => {
-    console.error("Unhandled dashboard error:", event.reason);
-});
+function setupNavigation() {
+    $$("[data-page]").forEach(element => {
+        element.addEventListener("click", event => {
+            event.preventDefault();
+            navigateTo(element.dataset.page);
+        });
+    });
+}
 
-window.addEventListener("error", event => {
-    console.error("Dashboard error:", event.message);
-});
+function setupEventListeners() {
+    $("#loginForm")?.addEventListener("submit", handleLogin);
+    $("#logoutButton")?.addEventListener("click", handleLogout);
+    $("#logoutBtn")?.addEventListener("click", handleLogout);
 
-console.log("HUKUM DASHBOARD | BIG DADDY SYSTEM loaded.");
+    $("#botForm")?.addEventListener("submit", addBot);
+    $("#addBotForm")?.addEventListener("submit", addBot);
+
+    $("#accountForm")?.addEventListener("submit", createAccount);
+    $("#createAccountForm")?.addEventListener("submit", createAccount);
+
+    $("#settingsForm")?.addEventListener("submit", saveSettings);
+
+    $("#accountSearch")?.addEventListener("input", () => {
+        const currentPage = $("[data-page].active")?.dataset.page || "all";
+        renderAccounts(currentPage);
+    });
+
+    $("#refreshBots")?.addEventListener("click", () => loadBots());
+    $("#refreshAccounts")?.addEventListener("click", () => loadAccounts("all"));
+    $("#refreshLogs")?.addEventListener("click", loadLogs);
+    $("#refreshOverview")?.addEventListener("click", loadOverview);
+
+    $("#enableAll")?.addEventListener("click", () => setAllFeatures(true));
+    $("#disableAll")?.addEventListener("click", () => setAllFeatures(false));
+
+    setupNavigation();
+    setupPlaceholderControls();
+
+    document.addEventListener("click", event => {
+        const button = event.target.closest("[data-action]");
+        if (!button) return;
+
+        const action = button.dataset.action;
+        const id = button.dataset.id;
+
+        if (!id) return;
+
+        if (action.endsWith("-bot")) {
+            botAction(action, id);
+        } else if (action === "hold-bot" || action === "delete-bot" || action === "bot-activity") {
+            botAction(action, id);
+        } else if (
+            action === "delete-account" ||
+            action === "account-status" ||
+            action === "account-features"
+        ) {
+            accountAction(action, id);
+        }
+    });
+}
+
+/* =========================================================
+   INITIALIZATION
+========================================================= */
+
+async function initializeDashboard() {
+    setupEventListeners();
+
+    await getCsrfToken();
+
+    try {
+        await loadCurrentAccount();
+        showDashboard();
+        await loadDashboardData();
+
+    } catch (error) {
+        showLogin();
+    }
+
+    console.log("HUKUM DASHBOARD initialized.");
+}
+
+document.addEventListener("DOMContentLoaded", initializeDashboard);
