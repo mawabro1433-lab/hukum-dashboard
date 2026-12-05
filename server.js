@@ -1,307 +1,425 @@
+"use strict";
 
 require("dotenv").config();
 
 const express = require("express");
 const session = require("express-session");
 const SQLiteStore = require("connect-sqlite3")(session);
-const Database = require("better-sqlite3");
-const bcrypt = require("bcryptjs");
-const crypto = require("crypto");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
+const crypto = require("crypto");
 const path = require("path");
 const fs = require("fs");
-const http = require("http");
-const { Client, GatewayIntentBits } = require("discord.js");
+const csrf = require("csurf");
 
 const app = express();
-const server = http.createServer(app);
 
-const PORT = Number(process.env.PORT || 10000);
-const DATA_DIR = path.resolve(process.env.DATA_DIR || "./data");
+const PORT = process.env.PORT || 3000;
+const NODE_ENV = process.env.NODE_ENV || "development";
+
+const CLIENT_ID = process.env.DISCORD_CLIENT_ID;
+const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET;
+const REDIRECT_URI = process.env.DISCORD_REDIRECT_URI;
+const SESSION_SECRET = process.env.SESSION_SECRET;
+
 const PUBLIC_DIR = path.join(__dirname, "public");
+const DATA_DIR = path.join(__dirname, "data");
 
-if (!process.env.APP_SECRET || process.env.APP_SECRET.length < 32) {
-    console.error("APP_SECRET must contain at least 32 characters.");
+if (!SESSION_SECRET || SESSION_SECRET.length < 32) {
+    console.error("ERROR: SESSION_SECRET must be at least 32 characters.");
     process.exit(1);
 }
 
-if (!process.env.ADMIN_USER || !process.env.ADMIN_PASSWORD) {
-    console.error("Set ADMIN_USER and ADMIN_PASSWORD environment variables.");
+if (!CLIENT_ID || !CLIENT_SECRET || !REDIRECT_URI) {
+    console.error(
+        "ERROR: Set DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and DISCORD_REDIRECT_URI."
+    );
     process.exit(1);
 }
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const db = new Database(path.join(DATA_DIR, "hukum.sqlite"));
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
-
-db.exec(`
-CREATE TABLE IF NOT EXISTS bots (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    token TEXT NOT NULL,
-    status TEXT DEFAULT 'stopped',
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS logs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    type TEXT NOT NULL,
-    message TEXT NOT NULL,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS settings (
-    key TEXT PRIMARY KEY,
-    value TEXT
-);
-`);
-
-const encryptionKey = crypto
-    .createHash("sha256")
-    .update(process.env.APP_SECRET)
-    .digest();
-
-function encrypt(value) {
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey, iv);
-    const encrypted = Buffer.concat([
-        cipher.update(value, "utf8"),
-        cipher.final()
-    ]);
-    const tag = cipher.getAuthTag();
-
-    return [
-        iv.toString("hex"),
-        tag.toString("hex"),
-        encrypted.toString("hex")
-    ].join(":");
-}
-
-function decrypt(value) {
-    const [ivHex, tagHex, encryptedHex] = value.split(":");
-
-    const decipher = crypto.createDecipheriv(
-        "aes-256-gcm",
-        encryptionKey,
-        Buffer.from(ivHex, "hex")
-    );
-
-    decipher.setAuthTag(Buffer.from(tagHex, "hex"));
-
-    return Buffer.concat([
-        decipher.update(Buffer.from(encryptedHex, "hex")),
-        decipher.final()
-    ]).toString("utf8");
-}
-
-function log(type, message) {
-    db.prepare(
-        "INSERT INTO logs (type, message) VALUES (?, ?)"
-    ).run(type, String(message).slice(0, 1000));
-}
-
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
 
-app.use(helmet({
-    contentSecurityPolicy: false
-}));
+app.use(
+    helmet({
+        contentSecurityPolicy: {
+            directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'"],
+                styleSrc: ["'self'", "'unsafe-inline'"],
+                imgSrc: ["'self'", "data:", "https://cdn.discordapp.com"],
+                connectSrc: [
+                    "'self'",
+                    "https://discord.com",
+                    "https://cdn.discordapp.com"
+                ],
+                fontSrc: ["'self'", "data:"],
+                objectSrc: ["'none'"],
+                frameAncestors: ["'none'"]
+            }
+        }
+    })
+);
 
-app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: false }));
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: false, limit: "50kb" }));
 
-app.use(session({
-    store: new SQLiteStore({
-        db: "sessions.sqlite",
-        dir: DATA_DIR,
-        concurrentDB: true
-    }),
-    name: "hukum.sid",
-    secret: process.env.APP_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
-        maxAge: 1000 * 60 * 60 * 8
-    }
-}));
+app.use(
+    session({
+        name: "hukum.sid",
+        store: new SQLiteStore({
+            db: "sessions.sqlite",
+            dir: DATA_DIR,
+            table: "sessions"
+        }),
+        secret: SESSION_SECRET,
+        resave: false,
+        saveUninitialized: false,
+        rolling: true,
+        cookie: {
+            httpOnly: true,
+            secure: NODE_ENV === "production",
+            sameSite: "lax",
+            maxAge: 7 * 24 * 60 * 60 * 1000
+        }
+    })
+);
 
 const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 10,
-    standardHeaders: "draft-8",
+    limit: 20,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: "Too many login attempts. Please try again later."
+    }
+});
+
+const apiLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 100,
+    standardHeaders: "draft-7",
     legacyHeaders: false
 });
 
-const runningBots = new Map();
+app.use("/api", apiLimiter);
+
+const csrfProtection = csrf({
+    cookie: false
+});
 
 function requireLogin(req, res, next) {
-    if (!req.session.authenticated) {
+    if (!req.session || !req.session.user) {
         return res.status(401).json({
             success: false,
-            message: "Please login first."
-        });
-    }
-    next();
-}
-
-function requireCsrf(req, res, next) {
-    const safeMethods = ["GET", "HEAD", "OPTIONS"];
-
-    if (safeMethods.includes(req.method)) {
-        return next();
-    }
-
-    const supplied = req.get("x-csrf-token");
-    const expected = req.session.csrfToken;
-
-    if (
-        !supplied ||
-        !expected ||
-        supplied.length !== expected.length ||
-        !crypto.timingSafeEqual(
-            Buffer.from(supplied),
-            Buffer.from(expected)
-        )
-    ) {
-        return res.status(403).json({
-            success: false,
-            message: "Invalid security token. Refresh and try again."
+            error: "Please login first."
         });
     }
 
     next();
 }
 
-function protect(req, res, next) {
-    requireLogin(req, res, () => requireCsrf(req, res, next));
-}
+function safeUser(user) {
+    if (!user) return null;
 
-function createCsrfToken() {
-    return crypto.randomBytes(32).toString("hex");
-}
-
-function publicBot(bot) {
     return {
-        id: bot.id,
-        name: bot.name,
-        status: runningBots.has(bot.id) ? "online" : "stopped",
-        createdAt: bot.created_at
+        id: user.id,
+        username: user.username,
+        global_name: user.global_name || null,
+        avatar: user.avatar || null,
+        discriminator: user.discriminator || "0"
     };
 }
 
-app.get("/api/health", (req, res) => {
+function discordAvatar(user) {
+    if (!user || !user.id) return null;
+
+    if (user.avatar) {
+        const extension = user.avatar.startsWith("a_") ? "gif" : "png";
+
+        return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${extension}?size=256`;
+    }
+
+    const defaultAvatar = Number(user.discriminator || 0) % 5;
+
+    return `https://cdn.discordapp.com/embed/avatars/${defaultAvatar}.png`;
+}
+
+async function exchangeCode(code) {
+    const body = new URLSearchParams({
+        client_id: CLIENT_ID,
+        client_secret: CLIENT_SECRET,
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: REDIRECT_URI
+    });
+
+    const response = await fetch("https://discord.com/api/v10/oauth2/token", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error("Discord token exchange failed.");
+    }
+
+    return data;
+}
+
+async function discordRequest(endpoint, accessToken) {
+    const response = await fetch(
+        `https://discord.com/api/v10${endpoint}`,
+        {
+            headers: {
+                Authorization: `Bearer ${accessToken}`
+            }
+        }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error("Discord API request failed.");
+    }
+
+    return data;
+}
+
+/* ------------------------------
+   HEALTH CHECK
+-------------------------------- */
+
+app.get("/health", (req, res) => {
     res.json({
         success: true,
-        status: "online",
-        application: "HUKUM DASHBOARD"
+        name: "HUKUM DASHBOARD",
+        brand: "BIG DADDY SYSTEM",
+        status: "online"
     });
 });
 
-app.get("/api/csrf", (req, res) => {
-    req.session.csrfToken = createCsrfToken();
+/* ------------------------------
+   CSRF TOKEN
+-------------------------------- */
 
+app.get("/api/csrf-token", csrfProtection, (req, res) => {
     res.json({
         success: true,
-        csrfToken: req.session.csrfToken
+        csrfToken: req.csrfToken()
     });
 });
 
-app.post("/api/login", loginLimiter, async (req, res) => {
-    try {
-        const username = String(req.body.username || "");
-        const password = String(req.body.password || "");
+/* ------------------------------
+   DISCORD LOGIN
+-------------------------------- */
 
-        const validUsername = username === process.env.ADMIN_USER;
-        const validPassword = await bcrypt.compare(
-            password,
-            await bcrypt.hash(
-                process.env.ADMIN_PASSWORD,
-                10
-            )
-        );
+app.get("/auth/discord", loginLimiter, (req, res) => {
+    const state = crypto.randomBytes(32).toString("hex");
 
-        if (!validUsername || !validPassword) {
-            log("LOGIN_FAILED", `Failed login attempt for ${username}`);
+    req.session.oauthState = state;
 
-            return res.status(401).json({
-                success: false,
-                message: "Incorrect username or password."
-            });
+    req.session.save((error) => {
+        if (error) {
+            console.error("Session save error:", error);
+            return res.status(500).send("Unable to start login.");
         }
 
-        req.session.regenerate((error) => {
-            if (error) {
-                return res.status(500).json({
-                    success: false,
-                    message: "Could not create login session."
-                });
-            }
+        const params = new URLSearchParams({
+            client_id: CLIENT_ID,
+            redirect_uri: REDIRECT_URI,
+            response_type: "code",
+            scope: "identify guilds",
+            state
+        });
 
-            req.session.authenticated = true;
-            req.session.username = username;
-            req.session.csrfToken = createCsrfToken();
+        res.redirect(
+            `https://discord.com/oauth2/authorize?${params.toString()}`
+        );
+    });
+});
 
-            req.session.save((saveError) => {
-                if (saveError) {
-                    return res.status(500).json({
-                        success: false,
-                        message: "Could not save login session."
-                    });
-                }
+/* ------------------------------
+   DISCORD CALLBACK
+-------------------------------- */
 
-                log("LOGIN", `${username} logged in`);
+app.get("/auth/discord/callback", loginLimiter, async (req, res) => {
+    try {
+        const { code, state, error } = req.query;
 
-                res.json({
-                    success: true,
-                    message: "Login successful.",
-                    account: {
-                        username,
-                        role: "superadmin"
-                    },
-                    csrfToken: req.session.csrfToken
-                });
+        if (error) {
+            return res.redirect("/?login=cancelled");
+        }
+
+        if (
+            !code ||
+            !state ||
+            !req.session.oauthState ||
+            state !== req.session.oauthState
+        ) {
+            return res.status(400).send("Invalid OAuth state. Please login again.");
+        }
+
+        delete req.session.oauthState;
+
+        const tokenData = await exchangeCode(code);
+
+        const discordUser = await discordRequest(
+            "/users/@me",
+            tokenData.access_token
+        );
+
+        const guilds = await discordRequest(
+            "/users/@me/guilds",
+            tokenData.access_token
+        );
+
+        const user = {
+            id: discordUser.id,
+            username: discordUser.username,
+            global_name: discordUser.global_name || null,
+            discriminator: discordUser.discriminator || "0",
+            avatar: discordUser.avatar || null
+        };
+
+        await new Promise((resolve, reject) => {
+            req.session.regenerate((err) => {
+                if (err) return reject(err);
+                resolve();
             });
         });
-    } catch (error) {
-        console.error("Login error:", error);
 
-        res.status(500).json({
-            success: false,
-            message: "Login failed."
+        req.session.user = user;
+        req.session.accessToken = tokenData.access_token;
+        req.session.guilds = Array.isArray(guilds) ? guilds : [];
+
+        req.session.save((error) => {
+            if (error) {
+                console.error("Login session save error:", error);
+                return res.status(500).send("Unable to save login session.");
+            }
+
+            res.redirect("/dashboard");
         });
+    } catch (error) {
+        console.error("Discord login error:", error.message);
+        res.redirect("/?login=failed");
     }
 });
+
+/* ------------------------------
+   CURRENT USER
+-------------------------------- */
 
 app.get("/api/me", requireLogin, (req, res) => {
     res.json({
         success: true,
-        account: {
-            username: req.session.username,
-            role: "superadmin"
-        },
-        csrfToken: req.session.csrfToken
+        user: {
+            ...safeUser(req.session.user),
+            avatarUrl: discordAvatar(req.session.user)
+        }
     });
 });
 
-app.post("/api/logout", protect, (req, res) => {
-    const username = req.session.username;
+/* ------------------------------
+   DASHBOARD DATA
+-------------------------------- */
 
+app.get("/api/dashboard", requireLogin, (req, res) => {
+    const guilds = Array.isArray(req.session.guilds)
+        ? req.session.guilds
+        : [];
+
+    const manageableGuilds = guilds.filter((guild) => {
+        const permissions = BigInt(guild.permissions || "0");
+
+        const ADMINISTRATOR = 0x8n;
+        const MANAGE_GUILD = 0x20n;
+
+        return (
+            (permissions & ADMINISTRATOR) === ADMINISTRATOR ||
+            (permissions & MANAGE_GUILD) === MANAGE_GUILD
+        );
+    });
+
+    res.json({
+        success: true,
+        user: safeUser(req.session.user),
+        stats: {
+            servers: guilds.length,
+            manageableServers: manageableGuilds.length
+        },
+        servers: manageableGuilds.map((guild) => ({
+            id: guild.id,
+            name: guild.name,
+            icon: guild.icon
+                ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=128`
+                : null,
+            owner: Boolean(guild.owner),
+            permissions: guild.permissions
+        }))
+    });
+});
+
+/* ------------------------------
+   SERVER DETAILS
+-------------------------------- */
+
+app.get("/api/servers/:id", requireLogin, (req, res) => {
+    const guilds = Array.isArray(req.session.guilds)
+        ? req.session.guilds
+        : [];
+
+    const guild = guilds.find((item) => item.id === req.params.id);
+
+    if (!guild) {
+        return res.status(404).json({
+            success: false,
+            error: "Server not found or you do not have access."
+        });
+    }
+
+    res.json({
+        success: true,
+        server: {
+            id: guild.id,
+            name: guild.name,
+            icon: guild.icon
+                ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=128`
+                : null,
+            owner: Boolean(guild.owner),
+            permissions: guild.permissions
+        }
+    });
+});
+
+/* ------------------------------
+   LOGOUT
+-------------------------------- */
+
+app.post("/api/logout", requireLogin, csrfProtection, (req, res) => {
     req.session.destroy((error) => {
         if (error) {
+            console.error("Logout error:", error);
+
             return res.status(500).json({
                 success: false,
-                message: "Logout failed."
+                error: "Unable to logout."
             });
         }
 
-        log("LOGOUT", `${username} logged out`);
-
-        res.clearCookie("hukum.sid");
+        res.clearCookie("hukum.sid", {
+            httpOnly: true,
+            secure: NODE_ENV === "production",
+            sameSite: "lax"
+        });
 
         res.json({
             success: true,
@@ -310,318 +428,64 @@ app.post("/api/logout", protect, (req, res) => {
     });
 });
 
-app.get("/api/overview", requireLogin, (req, res) => {
-    const totalBots = db.prepare(
-        "SELECT COUNT(*) AS count FROM bots"
-    ).get().count;
+/* ------------------------------
+   STATIC WEBSITE
+-------------------------------- */
 
-    const onlineBots = runningBots.size;
-
-    const totalLogs = db.prepare(
-        "SELECT COUNT(*) AS count FROM logs"
-    ).get().count;
-
-    res.json({
-        success: true,
-        overview: {
-            totalBots,
-            onlineBots,
-            offlineBots: totalBots - onlineBots,
-            totalLogs
-        }
-    });
-});
-
-app.get("/api/bots", requireLogin, (req, res) => {
-    const bots = db.prepare(
-        "SELECT * FROM bots ORDER BY id DESC"
-    ).all();
-
-    res.json({
-        success: true,
-        bots: bots.map(publicBot)
-    });
-});
-
-app.post("/api/bots", protect, (req, res) => {
-    const name = String(req.body.name || "").trim();
-    const token = String(req.body.token || "").trim();
-
-    if (!name || !token) {
-        return res.status(400).json({
-            success: false,
-            message: "Bot name and token are required."
-        });
-    }
-
-    if (name.length > 60 || token.length > 300) {
-        return res.status(400).json({
-            success: false,
-            message: "Input is too long."
-        });
-    }
-
-    const result = db.prepare(`
-        INSERT INTO bots (name, token)
-        VALUES (?, ?)
-    `).run(name, encrypt(token));
-
-    log("BOT_ADDED", `Bot added: ${name}`);
-
-    res.json({
-        success: true,
-        message: "Bot added successfully.",
-        id: Number(result.lastInsertRowid)
-    });
-});
-
-app.post("/api/bots/:id/start", protect, async (req, res) => {
-    const id = Number(req.params.id);
-
-    if (!Number.isSafeInteger(id)) {
-        return res.status(400).json({
-            success: false,
-            message: "Invalid bot ID."
-        });
-    }
-
-    if (runningBots.has(id)) {
-        return res.json({
-            success: true,
-            message: "Bot is already online."
-        });
-    }
-
-    const bot = db.prepare(
-        "SELECT * FROM bots WHERE id = ?"
-    ).get(id);
-
-    if (!bot) {
-        return res.status(404).json({
-            success: false,
-            message: "Bot not found."
-        });
-    }
-
-    try {
-        const client = new Client({
-            intents: [
-                GatewayIntentBits.Guilds,
-                GatewayIntentBits.GuildMessages
-            ]
-        });
-
-        client.once("ready", () => {
-            log("BOT_ONLINE", `${bot.name} connected to Discord`);
-        });
-
-        client.on("error", (error) => {
-            log("BOT_ERROR", `${bot.name}: ${error.message}`);
-        });
-
-        await client.login(decrypt(bot.token));
-
-        runningBots.set(id, client);
-
-        res.json({
-            success: true,
-            message: `${bot.name} is online.`
-        });
-    } catch (error) {
-        log("BOT_START_FAILED", `${bot.name}: ${error.message}`);
-
-        res.status(400).json({
-            success: false,
-            message: "Could not start bot. Check the bot token."
-        });
-    }
-});
-
-app.post("/api/bots/:id/stop", protect, async (req, res) => {
-    const id = Number(req.params.id);
-    const client = runningBots.get(id);
-
-    if (!client) {
-        return res.status(404).json({
-            success: false,
-            message: "Bot is not running."
-        });
-    }
-
-    try {
-        client.destroy();
-        runningBots.delete(id);
-
-        log("BOT_STOPPED", `Bot ${id} stopped`);
-
-        res.json({
-            success: true,
-            message: "Bot stopped."
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Could not stop bot."
-        });
-    }
-});
-
-app.delete("/api/bots/:id", protect, async (req, res) => {
-    const id = Number(req.params.id);
-
-    if (!Number.isSafeInteger(id)) {
-        return res.status(400).json({
-            success: false,
-            message: "Invalid bot ID."
-        });
-    }
-
-    const client = runningBots.get(id);
-
-    if (client) {
-        client.destroy();
-        runningBots.delete(id);
-    }
-
-    const result = db.prepare(
-        "DELETE FROM bots WHERE id = ?"
-    ).run(id);
-
-    if (!result.changes) {
-        return res.status(404).json({
-            success: false,
-            message: "Bot not found."
-        });
-    }
-
-    log("BOT_DELETED", `Bot ${id} deleted`);
-
-    res.json({
-        success: true,
-        message: "Bot deleted."
-    });
-});
-
-app.get("/api/logs", requireLogin, (req, res) => {
-    const logs = db.prepare(`
-        SELECT id, type, message, created_at
-        FROM logs
-        ORDER BY id DESC
-        LIMIT 100
-    `).all();
-
-    res.json({
-        success: true,
-        logs
-    });
-});
-
-app.get("/api/settings", requireLogin, (req, res) => {
-    const rows = db.prepare(
-        "SELECT key, value FROM settings"
-    ).all();
-
-    const settings = {};
-
-    for (const row of rows) {
-        settings[row.key] = row.value;
-    }
-
-    res.json({
-        success: true,
-        settings
-    });
-});
-
-app.put("/api/settings", protect, (req, res) => {
-    const entries = Object.entries(req.body || {});
-
-    if (entries.length > 30) {
-        return res.status(400).json({
-            success: false,
-            message: "Too many settings."
-        });
-    }
-
-    const save = db.prepare(`
-        INSERT INTO settings (key, value)
-        VALUES (?, ?)
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value
-    `);
-
-    const transaction = db.transaction((items) => {
-        for (const [key, value] of items) {
-            if (
-                typeof key !== "string" ||
-                key.length > 80 ||
-                typeof value !== "string" ||
-                value.length > 1000
-            ) {
-                throw new Error("Invalid setting.");
-            }
-
-            save.run(key, value);
-        }
-    });
-
-    try {
-        transaction(entries);
-        log("SETTINGS_UPDATED", "Dashboard settings updated");
-
-        res.json({
-            success: true,
-            message: "Settings saved."
-        });
-    } catch (error) {
-        res.status(400).json({
-            success: false,
-            message: error.message
-        });
-    }
-});
+if (!fs.existsSync(PUBLIC_DIR)) {
+    fs.mkdirSync(PUBLIC_DIR, { recursive: true });
+}
 
 app.use(express.static(PUBLIC_DIR));
 
-app.get("/", (req, res) => {
+app.get("/dashboard", (req, res) => {
+    if (!req.session.user) {
+        return res.redirect("/");
+    }
+
     res.sendFile(path.join(PUBLIC_DIR, "index.html"));
 });
 
-app.use((req, res) => {
+/* ------------------------------
+   UNKNOWN API ROUTES
+-------------------------------- */
+
+app.use("/api", (req, res) => {
     res.status(404).json({
         success: false,
-        message: "Route not found."
+        error: "API route not found."
     });
 });
 
-app.use((error, req, res, next) => {
-    console.error("Server error:", error);
+/* ------------------------------
+   ERROR HANDLER
+-------------------------------- */
 
-    if (res.headersSent) {
-        return next(error);
+app.use((err, req, res, next) => {
+    console.error("Server error:", err.message);
+
+    if (err.code === "EBADCSRFTOKEN") {
+        return res.status(403).json({
+            success: false,
+            error: "Invalid security token. Refresh the page and try again."
+        });
     }
 
     res.status(500).json({
         success: false,
-        message: "Internal server error."
+        error: "Internal server error."
     });
 });
 
-async function shutdown() {
-    console.log("Shutting down HUKUM DASHBOARD...");
+/* ------------------------------
+   START SERVER
+-------------------------------- */
 
-    for (const client of runningBots.values()) {
-        client.destroy();
-    }
-
-    runningBots.clear();
-    db.close();
-
-    server.close(() => process.exit(0));
-}
-
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
-
-server.listen(PORT, "0.0.0.0", () => {
-    console.log(`HUKUM DASHBOARD running on port ${PORT}`);
+app.listen(PORT, () => {
+    console.log("----------------------------------");
+    console.log(" HUKUM DASHBOARD");
+    console.log(" BIG DADDY SYSTEM");
+    console.log("----------------------------------");
+    console.log(`Server running on port ${PORT}`);
+    console.log(`Environment: ${NODE_ENV}`);
 });
