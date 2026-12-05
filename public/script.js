@@ -1,26 +1,107 @@
 
 "use strict";
 
-/* ==========================================
-   HUKUM DASHBOARD
-   BIG DADDY SYSTEM
-   Frontend Application
-========================================== */
-
 const API = "/api";
 
-const state = {
-  user: null,
-  csrfToken: "",
-  bots: [],
-  overview: {},
-  logs: [],
-  currentPage: "overview",
-  loading: false
+const loginPage = document.getElementById("loginPage");
+const dashboardPage = document.getElementById("dashboardPage");
+const loginButton = document.getElementById("discordLogin");
+const loginError = document.getElementById("loginError");
+const userName = document.getElementById("userName");
+const userAvatar = document.getElementById("userAvatar");
+const pageTitle = document.getElementById("pageTitle");
+const pageContent = document.getElementById("pageContent");
+const sidebar = document.getElementById("sidebar");
+const menuButton = document.getElementById("menuButton");
+const logoutButton = document.getElementById("logoutButton");
+const toast = document.getElementById("toast");
+
+let currentUser = null;
+let dashboardData = null;
+let csrfToken = null;
+
+const pages = {
+  overview: "Overview",
+  bots: "Bot Manager",
+  tokens: "Token Manager",
+  accounts: "All Accounts",
+  admins: "Admin Manager",
+  resellers: "Reseller Manager",
+  users: "User Manager",
+  servers: "Servers",
+  voice: "Voice Control",
+  filters: "Voice Filters",
+  music: "Music Player",
+  announcements: "Announcements",
+  permissions: "Feature Permissions",
+  logs: "Activity Logs",
+  settings: "Settings"
 };
 
-const $ = (selector, root = document) => root.querySelector(selector);
-const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+async function apiRequest(endpoint, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {})
+  };
+
+  if (csrfToken && options.method && options.method !== "GET") {
+    headers["CSRF-Token"] = csrfToken;
+  }
+
+  const response = await fetch(API + endpoint, {
+    ...options,
+    headers,
+    credentials: "same-origin"
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.error || "Request failed.");
+  }
+
+  return data;
+}
+
+async function getCsrfToken() {
+  try {
+    const data = await fetch("/api/csrf-token", {
+      credentials: "same-origin"
+    }).then(response => response.json());
+
+    csrfToken = data.csrfToken || null;
+  } catch (error) {
+    console.error("CSRF token error:", error);
+  }
+}
+
+function showToast(message) {
+  if (!toast) return;
+
+  toast.textContent = message;
+  toast.classList.add("show");
+
+  setTimeout(() => {
+    toast.classList.remove("show");
+  }, 3000);
+}
+
+function showLogin(errorMessage = "") {
+  loginPage.hidden = false;
+  dashboardPage.hidden = true;
+
+  if (errorMessage) {
+    loginError.textContent = errorMessage;
+    loginError.hidden = false;
+  } else {
+    loginError.hidden = true;
+  }
+}
+
+function showDashboard() {
+  loginPage.hidden = true;
+  dashboardPage.hidden = false;
+}
 
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -28,638 +109,334 @@ function escapeHTML(value) {
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
-    "'": "&#39;"
+    "'": "&#039;"
   })[char]);
 }
 
-function showMessage(element, message, type = "success") {
-  if (!element) return;
-
-  element.textContent = message;
-  element.className = `notice ${type}`;
-  element.classList.remove("hidden");
-}
-
-function setLoginFeedback(type, message) {
-  const feedback = $("#loginFeedback");
-  const icon = $("#feedbackIcon");
-  const text = $("#feedbackText");
-
-  if (!feedback) return;
-
-  feedback.className = `login-feedback ${type}`;
-  feedback.classList.remove("hidden");
-
-  if (icon) {
-    icon.textContent = type === "success" ? "✓" : "✕";
-    icon.className = "feedback-icon";
-  }
-
-  if (text) text.textContent = message;
-}
-
-function clearLoginFeedback() {
-  const feedback = $("#loginFeedback");
-  if (feedback) {
-    feedback.className = "login-feedback hidden";
-  }
-}
-
-async function apiRequest(path, options = {}) {
-  const headers = {
-    ...(options.headers || {})
-  };
-
-  if (options.body && !(options.body instanceof FormData)) {
-    headers["Content-Type"] = "application/json";
-  }
-
-  if (options.method && !["GET", "HEAD", "OPTIONS"].includes(options.method.toUpperCase())) {
-    headers["x-csrf-token"] = state.csrfToken;
-  }
-
-  const response = await fetch(`${API}${path}`, {
-    ...options,
-    headers,
-    credentials: "same-origin"
-  });
-
-  const contentType = response.headers.get("content-type") || "";
-  let data = {};
-
-  if (contentType.includes("application/json")) {
-    data = await response.json();
-  } else {
-    const message = await response.text();
-    data = { message };
-  }
-
-  if (!response.ok) {
-    throw new Error(data.error || data.message || `Request failed (${response.status})`);
-  }
-
-  return data;
-}
-
-/* ==========================================
-   CSRF
-========================================== */
-
-async function loadCSRF() {
-  const result = await apiRequest("/csrf");
-  state.csrfToken = result.csrfToken || result.token || result.csrf || "";
-  return state.csrfToken;
-}
-
-/* ==========================================
+/* ------------------------------
    LOGIN
-========================================== */
+-------------------------------- */
 
-function showLoginScreen() {
-  $("#loginScreen")?.classList.remove("hidden");
-  $("#dashboardScreen")?.classList.add("hidden");
+if (loginButton) {
+  loginButton.addEventListener("click", () => {
+    loginButton.disabled = true;
+    loginButton.textContent = "Redirecting to Discord...";
+    window.location.href = "/auth/discord";
+  });
 }
 
-function showDashboardScreen() {
-  $("#loginScreen")?.classList.add("hidden");
-  $("#dashboardScreen")?.classList.remove("hidden");
-}
+/* ------------------------------
+   AUTHENTICATION CHECK
+-------------------------------- */
 
-async function handleLogin(event) {
-  event.preventDefault();
+async function checkAuthentication() {
+  const params = new URLSearchParams(window.location.search);
 
-  if (state.loading) return;
-
-  const username = $("#username")?.value.trim();
-  const password = $("#password")?.value;
-
-  if (!username || !password) {
-    setLoginFeedback("error", "Please enter username and password.");
+  if (params.get("login") === "failed") {
+    showLogin("Discord login failed. Please try again.");
+    window.history.replaceState({}, document.title, "/");
     return;
   }
 
-  const button = $("#loginButton");
-  state.loading = true;
-  clearLoginFeedback();
-
-  if (button) {
-    button.disabled = true;
-    button.textContent = "VERIFYING...";
+  if (params.get("login") === "cancelled") {
+    showLogin("Login was cancelled.");
+    window.history.replaceState({}, document.title, "/");
+    return;
   }
 
   try {
-    if (!state.csrfToken) {
-      await loadCSRF();
+    const data = await apiRequest("/me");
+
+    if (!data.success || !data.user) {
+      showLogin();
+      return;
     }
 
-    await apiRequest("/login", {
-      method: "POST",
-      body: JSON.stringify({ username, password })
-    });
+    currentUser = data.user;
 
-    const me = await apiRequest("/me");
-    state.user = me.user || me.account || me;
+    if (userName) {
+      userName.textContent =
+        currentUser.global_name ||
+        currentUser.username ||
+        "Discord User";
+    }
 
-    setLoginFeedback("success", "Correct — Login Successful!");
+    if (userAvatar) {
+      userAvatar.src = currentUser.avatarUrl ||
+        "https://cdn.discordapp.com/embed/avatars/0.png";
 
-    if ($("#password")) $("#password").value = "";
+      userAvatar.onerror = () => {
+        userAvatar.src =
+          "https://cdn.discordapp.com/embed/avatars/0.png";
+      };
+    }
 
-    await new Promise(resolve => setTimeout(resolve, 850));
+    showDashboard();
 
-    showDashboardScreen();
-    updateUserInformation();
-    navigateTo("overview");
+    await loadDashboard();
 
-    await refreshDashboard();
+    if (window.location.pathname === "/") {
+      window.history.replaceState({}, document.title, "/dashboard");
+    }
+
+    const activePage = document.querySelector(".nav-link.active");
+
+    if (activePage) {
+      openPage(activePage.dataset.page || "overview");
+    } else {
+      openPage("overview");
+    }
 
   } catch (error) {
-    setLoginFeedback("error", "Incorrect — " + error.message);
-
-    if ($("#password")) {
-      $("#password").value = "";
-      $("#password").focus();
-    }
-  } finally {
-    state.loading = false;
-
-    if (button) {
-      button.disabled = false;
-      button.textContent = "LOGIN TO DASHBOARD";
-    }
+    console.error("Authentication error:", error);
+    showLogin();
   }
 }
 
-/* ==========================================
-   USER INFORMATION
-========================================== */
+/* ------------------------------
+   DASHBOARD DATA
+-------------------------------- */
 
-function updateUserInformation() {
-  const user = state.user || {};
+async function loadDashboard() {
+  pageContent.innerHTML =
+    '<div class="loading-state">Loading dashboard...</div>';
 
-  const name = user.username || user.name || "Administrator";
-  const role = user.role || user.accountType || "Admin";
+  try {
+    dashboardData = await apiRequest("/dashboard");
+  } catch (error) {
+    pageContent.innerHTML = `
+      <div class="content-card">
+        <h3>Dashboard connection error</h3>
+        <p>${escapeHTML(error.message)}</p>
+        <button class="primary-button" id="retryDashboard">
+          Retry
+        </button>
+      </div>
+    `;
 
-  const nameElement = $("#sidebarUsername");
-  const roleElement = $("#sidebarRole");
-
-  if (nameElement) nameElement.textContent = name;
-  if (roleElement) roleElement.textContent = role.toUpperCase();
+    document.getElementById("retryDashboard")
+      ?.addEventListener("click", loadDashboard);
+  }
 }
 
-/* ==========================================
+/* ------------------------------
+   OVERVIEW PAGE
+-------------------------------- */
+
+function renderOverview() {
+  const stats = dashboardData?.stats || {};
+  const servers = dashboardData?.servers || [];
+
+  const serverHTML = servers.length
+    ? servers.map(server => `
+      <div class="server-item">
+        <img
+          src="${escapeHTML(server.icon || "https://cdn.discordapp.com/embed/avatars/0.png")}"
+          alt=""
+          onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'"
+        >
+        <div>
+          <strong>${escapeHTML(server.name)}</strong>
+          <small>ID: ${escapeHTML(server.id)}</small>
+        </div>
+        <span class="badge">${server.owner ? "OWNER" : "MANAGE"}</span>
+      </div>
+    `).join("")
+    : '<div class="empty-state">No manageable servers found.</div>';
+
+  pageContent.innerHTML = `
+    <div class="welcome-banner">
+      <h1>Welcome to <span>HUKUM</span></h1>
+      <p>BIG DADDY SYSTEM · Discord Management Dashboard</p>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <small>Discord Servers</small>
+        <h2>${Number(stats.servers || 0)}</h2>
+      </div>
+
+      <div class="stat-card">
+        <small>Manageable Servers</small>
+        <h2>${Number(stats.manageableServers || 0)}</h2>
+      </div>
+
+      <div class="stat-card">
+        <small>Account Status</small>
+        <h2 style="font-size:19px;color:#22c55e">Active</h2>
+      </div>
+
+      <div class="stat-card">
+        <small>System Status</small>
+        <h2 style="font-size:19px;color:#22c55e">Online</h2>
+      </div>
+    </div>
+
+    <div class="content-card">
+      <h3>Your Manageable Discord Servers</h3>
+      <div class="server-list">${serverHTML}</div>
+    </div>
+  `;
+}
+
+/* ------------------------------
+   GENERIC MODULE PAGES
+-------------------------------- */
+
+function renderModule(title, description) {
+  pageContent.innerHTML = `
+    <div class="content-card">
+      <h3>${escapeHTML(title)}</h3>
+      <p style="color:var(--muted);font-size:13px;line-height:1.8">
+        ${escapeHTML(description)}
+      </p>
+      <div class="empty-state">
+        This module is waiting for its backend implementation.
+      </div>
+    </div>
+  `;
+}
+
+/* ------------------------------
+   SERVERS PAGE
+-------------------------------- */
+
+function renderServers() {
+  const servers = dashboardData?.servers || [];
+
+  pageContent.innerHTML = `
+    <div class="content-card">
+      <h3>Discord Server Management</h3>
+      <div class="server-list">
+        ${
+          servers.length
+            ? servers.map(server => `
+              <div class="server-item">
+                <img
+                  src="${escapeHTML(server.icon || "https://cdn.discordapp.com/embed/avatars/0.png")}"
+                  alt=""
+                >
+                <div style="flex:1;min-width:0">
+                  <strong>${escapeHTML(server.name)}</strong>
+                  <small>${escapeHTML(server.id)}</small>
+                </div>
+                <span class="badge">
+                  ${server.owner ? "OWNER" : "MANAGE"}
+                </span>
+              </div>
+            `).join("")
+            : '<div class="empty-state">No manageable servers found.</div>'
+        }
+      </div>
+    </div>
+  `;
+}
+
+/* ------------------------------
    NAVIGATION
-========================================== */
+-------------------------------- */
 
-function navigateTo(pageName) {
-  if (!pageName) return;
+function openPage(page) {
+  if (!pages[page]) page = "overview";
 
-  state.currentPage = pageName;
+  pageTitle.textContent = pages[page];
 
-  $$(".page").forEach(page => {
-    page.classList.remove("active");
-  });
-
-  const target =
-    $(`#page-${CSS.escape(pageName)}`) ||
-    $(`#${CSS.escape(pageName)}`);
-
-  if (target) target.classList.add("active");
-
-  $$(".nav-link").forEach(link => {
-    link.classList.toggle(
+  document.querySelectorAll(".nav-link").forEach(button => {
+    button.classList.toggle(
       "active",
-      link.dataset.page === pageName
+      button.dataset.page === page
     );
   });
 
-  const title = $("#pageTitle");
-  if (title) {
-    const activeLink = $(`.nav-link[data-page="${CSS.escape(pageName)}"]`);
-    title.textContent = activeLink?.textContent.trim() || pageName;
-  }
-
-  $("#sidebar")?.classList.remove("open");
-
-  if (pageName === "overview") refreshOverview();
-  if (pageName === "bots" || pageName === "bot-manager") refreshBots();
-  if (pageName === "logs" || pageName === "activity-logs") refreshLogs();
-  if (pageName === "settings") refreshSettings();
-}
-
-function initializeNavigation() {
-  $$(".nav-link").forEach(link => {
-    link.addEventListener("click", () => {
-      navigateTo(link.dataset.page);
-    });
-  });
-
-  $("#menuToggle")?.addEventListener("click", () => {
-    $("#sidebar")?.classList.toggle("open");
-  });
-}
-
-/* ==========================================
-   OVERVIEW
-========================================== */
-
-function updateStat(id, value) {
-  const element = $(`#${id}`);
-  if (element) {
-    element.textContent = Number(value ?? 0).toLocaleString();
-  }
-}
-
-async function refreshOverview() {
-  try {
-    const data = await apiRequest("/overview");
-    state.overview = data.stats || data.overview || data;
-
-    const stats = state.overview;
-
-    updateStat("totalAccounts", stats.totalAccounts);
-    updateStat("totalAdmins", stats.totalAdmins);
-    updateStat("totalResellers", stats.totalResellers);
-    updateStat("totalUsers", stats.totalUsers);
-    updateStat("totalBots", stats.totalBots ?? stats.totalBotEntries);
-    updateStat("onlineBots", stats.onlineBots);
-    updateStat("offlineBots", stats.offlineBots);
-    updateStat("heldAccounts", stats.heldAccounts);
-    updateStat("heldBots", stats.heldBots);
-    updateStat("tokenCapacity", stats.tokenCapacity ?? stats.totalTokenCapacity);
-
-  } catch (error) {
-    console.error("Overview error:", error);
-    showGlobalError(error.message);
-  }
-}
-
-/* ==========================================
-   BOT MANAGER
-========================================== */
-
-function getBotContainer() {
-  return $("#botList") || $("#botsList") || $("#botTableBody");
-}
-
-function renderBots() {
-  const container = getBotContainer();
-  if (!container) return;
-
-  if (!state.bots.length) {
-    container.innerHTML = `
-      <div class="empty-state">
-        No bot entries found. Add an official Discord bot to begin.
-      </div>
-    `;
-    return;
-  }
-
-  const rows = state.bots.map(bot => {
-    const online = String(bot.status).toLowerCase() === "online";
-
-    return `
-      <tr>
-        <td>${escapeHTML(bot.name)}</td>
-        <td>
-          <span class="status-badge ${online ? "status-online" : "status-offline"}">
-            ${online ? "ONLINE" : "OFFLINE"}
-          </span>
-        </td>
-        <td>${escapeHTML(bot.createdAt || "—")}</td>
-        <td>
-          <div class="action-group">
-            <button class="btn btn-success" data-bot-action="start"
-              data-bot-id="${escapeHTML(bot.id)}"
-              ${online ? "disabled" : ""}>Start</button>
-            <button class="btn btn-danger" data-bot-action="stop"
-              data-bot-id="${escapeHTML(bot.id)}"
-              ${!online ? "disabled" : ""}>Stop</button>
-            <button class="btn btn-secondary" data-bot-action="delete"
-              data-bot-id="${escapeHTML(bot.id)}">Delete</button>
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join("");
-
-  if (container.tagName === "TBODY") {
-    container.innerHTML = rows;
+  if (page === "overview") {
+    renderOverview();
+  } else if (page === "servers") {
+    renderServers();
   } else {
-    container.innerHTML = `
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Bot Name</th>
-              <th>Status</th>
-              <th>Created</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-    `;
+    const descriptions = {
+      bots: "Manage your official Discord bots.",
+      tokens: "Manage securely stored bot credentials.",
+      accounts: "View registered dashboard accounts.",
+      admins: "Manage dashboard administrators.",
+      resellers: "Manage reseller accounts and access.",
+      users: "Manage dashboard users.",
+      voice: "Control supported Discord bot voice sessions.",
+      filters: "Configure supported voice effects.",
+      music: "Manage supported bot music sessions.",
+      announcements: "Create and manage announcements.",
+      permissions: "Configure dashboard feature permissions.",
+      logs: "Review dashboard activity records.",
+      settings: "Configure dashboard preferences."
+    };
+
+    renderModule(pages[page], descriptions[page] || "Dashboard module.");
   }
+
+  if (sidebar) sidebar.classList.remove("open");
 }
 
-async function refreshBots() {
-  try {
-    const data = await apiRequest("/bots");
-    state.bots = Array.isArray(data) ? data : (data.bots || []);
-    renderBots();
-  } catch (error) {
-    console.error("Bot refresh error:", error);
-    showGlobalError(error.message);
-  }
+document.querySelectorAll(".nav-link").forEach(button => {
+  button.addEventListener("click", () => {
+    openPage(button.dataset.page);
+  });
+});
+
+/* ------------------------------
+   MOBILE SIDEBAR
+-------------------------------- */
+
+if (menuButton) {
+  menuButton.addEventListener("click", () => {
+    sidebar.classList.toggle("open");
+  });
 }
 
-async function addBot(event) {
-  event.preventDefault();
+/* ------------------------------
+   LOGOUT
+-------------------------------- */
 
-  const form = event.currentTarget;
-  const name = form.querySelector('[name="botName"]')?.value.trim()
-    || $("#botName")?.value.trim();
+if (logoutButton) {
+  logoutButton.addEventListener("click", async () => {
+    const confirmed = window.confirm(
+      "Are you sure you want to logout?"
+    );
 
-  const token = form.querySelector('[name="botToken"]')?.value.trim()
-    || $("#botToken")?.value.trim();
+    if (!confirmed) return;
 
-  if (!name || !token) {
-    showGlobalError("Bot name and official bot token are required.");
-    return;
-  }
+    try {
+      await getCsrfToken();
 
-  try {
-    await apiRequest("/bots", {
-      method: "POST",
-      body: JSON.stringify({ name, token })
-    });
-
-    form.reset();
-    showGlobalSuccess("Bot saved securely.");
-    await refreshBots();
-    await refreshOverview();
-
-  } catch (error) {
-    showGlobalError(error.message);
-  }
-}
-
-async function performBotAction(action, botId) {
-  if (!botId) return;
-
-  if (action === "delete" &&
-      !window.confirm("Permanently delete this bot and its stored credentials?")) {
-    return;
-  }
-
-  try {
-    if (action === "delete") {
-      await apiRequest(`/bots/${encodeURIComponent(botId)}`, {
-        method: "DELETE"
-      });
-    } else {
-      await apiRequest(`/bots/${encodeURIComponent(botId)}/${action}`, {
+      await apiRequest("/logout", {
         method: "POST",
+        headers: {
+          "CSRF-Token": csrfToken || ""
+        },
         body: JSON.stringify({})
       });
-    }
 
-    showGlobalSuccess(`Bot ${action} request completed.`);
-    await refreshBots();
-    await refreshOverview();
+      currentUser = null;
+      dashboardData = null;
 
-  } catch (error) {
-    showGlobalError(error.message);
-  }
-}
+      showLogin();
+      window.history.replaceState({}, document.title, "/");
 
-/* ==========================================
-   ACTIVITY LOGS
-========================================== */
+      showToast("Logged out successfully.");
 
-async function refreshLogs() {
-  try {
-    const data = await apiRequest("/logs");
-    state.logs = Array.isArray(data) ? data : (data.logs || []);
-    renderLogs();
-  } catch (error) {
-    console.error("Logs error:", error);
-    showGlobalError(error.message);
-  }
-}
-
-function renderLogs() {
-  const container = $("#activityLogList") || $("#logsList") || $("#logsTableBody");
-  if (!container) return;
-
-  if (!state.logs.length) {
-    container.innerHTML = `<div class="empty-state">No activity logs available.</div>`;
-    return;
-  }
-
-  const rows = state.logs.map(log => `
-    <tr>
-      <td>${escapeHTML(log.createdAt || log.timestamp || "—")}</td>
-      <td>${escapeHTML(log.action || log.event || "Activity")}</td>
-      <td>${escapeHTML(log.username || log.actor || "System")}</td>
-      <td>${escapeHTML(log.details || log.message || "—")}</td>
-    </tr>
-  `).join("");
-
-  if (container.tagName === "TBODY") {
-    container.innerHTML = rows;
-  } else {
-    container.innerHTML = `
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Action</th>
-              <th>Account</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-    `;
-  }
-}
-
-/* ==========================================
-   SETTINGS
-========================================== */
-
-async function refreshSettings() {
-  try {
-    const data = await apiRequest("/settings");
-    const settings = data.settings || data;
-
-    const appName = $("#settingAppName");
-    const refreshInterval = $("#settingRefreshInterval");
-
-    if (appName && settings.appName) appName.value = settings.appName;
-    if (refreshInterval && settings.refreshInterval) {
-      refreshInterval.value = settings.refreshInterval;
-    }
-  } catch (error) {
-    console.error("Settings error:", error);
-  }
-}
-
-async function saveSettings(event) {
-  event.preventDefault();
-
-  const form = event.currentTarget;
-  const settings = {};
-
-  const appName = $("#settingAppName");
-  const refreshInterval = $("#settingRefreshInterval");
-
-  if (appName) settings.appName = appName.value.trim();
-  if (refreshInterval) settings.refreshInterval = Number(refreshInterval.value);
-
-  try {
-    await apiRequest("/settings", {
-      method: "PUT",
-      body: JSON.stringify(settings)
-    });
-
-    showGlobalSuccess("Settings saved.");
-  } catch (error) {
-    showGlobalError(error.message);
-  }
-}
-
-/* ==========================================
-   GLOBAL NOTIFICATIONS
-========================================== */
-
-function showGlobalError(message) {
-  const element = $("#globalMessage");
-  if (element) {
-    showMessage(element, message, "error");
-    return;
-  }
-  console.error(message);
-}
-
-function showGlobalSuccess(message) {
-  const element = $("#globalMessage");
-  if (element) {
-    showMessage(element, message, "success");
-    return;
-  }
-  console.info(message);
-}
-
-/* ==========================================
-   DASHBOARD REFRESH
-========================================== */
-
-async function refreshDashboard() {
-  await Promise.allSettled([
-    refreshOverview(),
-    refreshBots(),
-    refreshLogs()
-  ]);
-}
-
-/* ==========================================
-   LOGOUT
-========================================== */
-
-async function handleLogout() {
-  try {
-    await apiRequest("/logout", {
-      method: "POST",
-      body: JSON.stringify({})
-    });
-  } catch (error) {
-    console.error("Logout error:", error);
-  }
-
-  state.user = null;
-  state.bots = [];
-  state.logs = [];
-
-  showLoginScreen();
-  clearLoginFeedback();
-
-  if ($("#loginForm")) $("#loginForm").reset();
-
-  try {
-    await loadCSRF();
-  } catch (error) {
-    console.error("CSRF refresh error:", error);
-  }
-}
-
-/* ==========================================
-   EVENT LISTENERS
-========================================== */
-
-function initializeEvents() {
-  $("#loginForm")?.addEventListener("submit", handleLogin);
-
-  $("#logoutButton")?.addEventListener("click", handleLogout);
-
-  $("#addBotForm")?.addEventListener("submit", addBot);
-  $("#botForm")?.addEventListener("submit", addBot);
-
-  $("#settingsForm")?.addEventListener("submit", saveSettings);
-
-  document.addEventListener("click", event => {
-    const actionButton = event.target.closest("[data-bot-action]");
-
-    if (actionButton) {
-      performBotAction(
-        actionButton.dataset.botAction,
-        actionButton.dataset.botId
-      );
-    }
-
-    const refreshButton = event.target.closest("[data-refresh]");
-    if (refreshButton) {
-      const type = refreshButton.dataset.refresh;
-
-      if (type === "bots") refreshBots();
-      if (type === "overview") refreshOverview();
-      if (type === "logs") refreshLogs();
-      if (type === "all") refreshDashboard();
+    } catch (error) {
+      showToast(error.message || "Logout failed.");
     }
   });
-
-  $("#password")?.addEventListener("input", clearLoginFeedback);
-  $("#username")?.addEventListener("input", clearLoginFeedback);
 }
 
-/* ==========================================
-   INITIAL SESSION CHECK
-========================================== */
+/* ------------------------------
+   START APPLICATION
+-------------------------------- */
 
-async function initializeApplication() {
-  initializeEvents();
-  initializeNavigation();
+async function startApplication() {
+  showLogin();
 
-  try {
-    await loadCSRF();
-
-    const session = await apiRequest("/me");
-
-    state.user = session.user || session.account || session;
-
-    showDashboardScreen();
-    updateUserInformation();
-    navigateTo("overview");
-
-    await refreshDashboard();
-
-  } catch (error) {
-    showLoginScreen();
-  }
+  await getCsrfToken();
+  await checkAuthentication();
 }
 
-document.addEventListener("DOMContentLoaded", initializeApplication);
+startApplication();
