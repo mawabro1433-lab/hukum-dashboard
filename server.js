@@ -7,93 +7,104 @@ const rateLimit = require('express-rate-limit');
 const cookieParser = require('cookie-parser');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const fs = require('fs');
-const path = require('path');
 const Database = require('better-sqlite3');
-
-const {
-  Client,
-  GatewayIntentBits,
-  ChannelType,
-  PermissionFlagsBits
-} = require('discord.js');
-
-const {
-  joinVoiceChannel,
-  createAudioPlayer,
-  createAudioResource,
-  VoiceConnectionStatus,
-  entersState,
-  NoSubscriberBehavior,
-  StreamType
-} = require('@discordjs/voice');
-
-const play = require('play-dl');
+const crypto = require('crypto');
+const path = require('path');
+const fs = require('fs');
+const { Client, GatewayIntentBits } = require('discord.js');
 
 const E = process.env;
-const PROD = E.NODE_ENV === 'production';
 const PORT = Number(E.PORT) || 3000;
 const SECRET = E.SESSION_SECRET;
+const PROD = E.NODE_ENV === 'production';
 
-if (!SECRET || SECRET.length < 24) {
-  console.error('Set SESSION_SECRET to at least 24 characters.');
-  process.exit(1);
+if (!SECRET || SECRET.length < 32) {
+  throw new Error('SESSION_SECRET must be at least 32 characters');
 }
 
-const dbPath = E.DB_PATH || './data/hukum.db';
+if (!E.ADMIN_PASSWORD || E.ADMIN_PASSWORD.length < 8) {
+  throw new Error('Set ADMIN_PASSWORD in Render Environment');
+}
 
-fs.mkdirSync(path.dirname(path.resolve(dbPath)), {
+if (!/^[a-fA-F0-9]{64}$/.test(E.ENCRYPTION_KEY || '')) {
+  throw new Error('ENCRYPTION_KEY must be 64 hexadecimal characters');
+}
+
+const KEY = Buffer.from(E.ENCRYPTION_KEY, 'hex');
+const DB_PATH = E.DB_PATH || './data/hukum.db';
+
+fs.mkdirSync(path.dirname(path.resolve(DB_PATH)), {
   recursive: true
 });
 
-const db = new Database(dbPath);
+const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY,
-  username TEXT UNIQUE NOT NULL COLLATE NOCASE,
-  hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'user',
-  active INTEGER NOT NULL DEFAULT 1,
-  reseller_limit INTEGER NOT NULL DEFAULT 0,
-  created_by INTEGER,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  last_login TEXT
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ username TEXT UNIQUE NOT NULL COLLATE NOCASE,
+ hash TEXT NOT NULL,
+ role TEXT NOT NULL,
+ active INTEGER DEFAULT 1,
+ bot_limit INTEGER DEFAULT 0,
+ reseller_limit INTEGER DEFAULT 0,
+ created_by INTEGER,
+ session_id TEXT,
+ created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS bots (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ owner_id INTEGER NOT NULL,
+ bot_name TEXT NOT NULL,
+ bot_id TEXT NOT NULL,
+ token_enc TEXT NOT NULL,
+ iv TEXT NOT NULL,
+ tag TEXT,
+ created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+ user_id INTEGER PRIMARY KEY,
+ session_id TEXT NOT NULL,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 `);
 
-const cols = db.prepare('PRAGMA table_info(users)')
-  .all().map(x => x.name);
+const columns = db.prepare('PRAGMA table_info(users)').all()
+  .map(x => x.name);
 
-if (!cols.includes('reseller_limit')) {
-  db.exec('ALTER TABLE users ADD COLUMN reseller_limit INTEGER NOT NULL DEFAULT 0');
+if (!columns.includes('bot_limit')) {
+  db.exec('ALTER TABLE users ADD COLUMN bot_limit INTEGER DEFAULT 0');
 }
 
-if (!cols.includes('created_by')) {
-  db.exec('ALTER TABLE users ADD COLUMN created_by INTEGER');
+if (!columns.includes('reseller_limit')) {
+  db.exec('ALTER TABLE users ADD COLUMN reseller_limit INTEGER DEFAULT 0');
+}
+
+if (!columns.includes('session_id')) {
+  db.exec('ALTER TABLE users ADD COLUMN session_id TEXT');
 }
 
 const adminName = E.ADMIN_USERNAME || 'HUKUM';
-const adminPass = E.ADMIN_PASSWORD;
-
-if (!adminPass || adminPass.length < 8) {
-  console.error('Set ADMIN_PASSWORD (8+ characters) in Render Environment.');
-  process.exit(1);
-}
 
 const oldAdmin = db.prepare(
-  "SELECT * FROM users WHERE role = 'admin' LIMIT 1"
+  "SELECT id FROM users WHERE role='admin' LIMIT 1"
 ).get();
 
 if (!oldAdmin) {
-  db.prepare(
-    'INSERT INTO users(username, hash, role) VALUES(?, ?, ?)'
-  ).run(adminName, bcrypt.hashSync(adminPass, 12), 'admin');
-} else if (oldAdmin.username !== adminName) {
-  db.prepare(
-    'UPDATE users SET username = ?, hash = ? WHERE id = ?'
-  ).run(adminName, bcrypt.hashSync(adminPass, 12), oldAdmin.id);
+  db.prepare(`
+    INSERT INTO users(username,hash,role,bot_limit)
+    VALUES(?,?,?,?)
+  `).run(
+    adminName,
+    bcrypt.hashSync(E.ADMIN_PASSWORD, 12),
+    'admin',
+    100
+  );
 }
 
 const app = express();
@@ -104,105 +115,174 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      imgSrc: ["'self'", 'data:', 'https://cdn.discordapp.com'],
-      mediaSrc: ["'self'", 'blob:'],
-      styleSrc: ["'self'", 'https://fonts.googleapis.com', "'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'https://fonts.gstatic.com'],
       scriptSrc: ["'self'", "'unsafe-inline'"],
-      connectSrc: ["'self'"]
+      connectSrc: ["'self'"],
+      imgSrc: ["'self'", 'data:', 'https://cdn.discordapp.com']
     }
   }
 }));
 
-app.use(express.json({ limit: '30kb' }));
+app.use(express.json({ limit: '20kb' }));
 app.use(cookieParser());
 
-const publicDir = path.join(__dirname, 'public');
+function encrypt(value) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', KEY, iv);
+  const encrypted = Buffer.concat([
+    cipher.update(value, 'utf8'),
+    cipher.final()
+  ]);
 
-app.use(express.static(publicDir));
+  return {
+    data: Buffer.concat([
+      encrypted,
+      cipher.getAuthTag()
+    ]).toString('hex'),
+    iv: iv.toString('hex')
+  };
+}
 
-const setSession = (res, user) => {
-  res.cookie('hk', jwt.sign(
-    { id: user.id },
-    SECRET,
-    { expiresIn: '12h' }
-  ), {
+function decrypt(data, iv) {
+  const raw = Buffer.from(data, 'hex');
+  const encrypted = raw.subarray(0, -16);
+  const tag = raw.subarray(-16);
+
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm',
+    KEY,
+    Buffer.from(iv, 'hex')
+  );
+
+  decipher.setAuthTag(tag);
+
+  return Buffer.concat([
+    decipher.update(encrypted),
+    decipher.final()
+  ]).toString('utf8');
+}
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    active: !!user.active,
+    bot_limit: user.bot_limit,
+    reseller_limit: user.reseller_limit,
+    created_by: user.created_by,
+    created_at: user.created_at
+  };
+}
+
+function setCookie(res, user, sid) {
+  res.cookie('hk', jwt.sign({
+    id: user.id,
+    sid
+  }, SECRET, {
+    expiresIn: '12h'
+  }), {
     httpOnly: true,
     secure: PROD,
     sameSite: 'lax',
     maxAge: 12 * 60 * 60 * 1000
   });
-};
+}
 
-const auth = (req, res, next) => {
+function auth(req, res, next) {
   try {
     const token = req.cookies.hk;
+    if (!token) throw new Error();
 
-    if (!token) throw new Error('Missing session');
-
-    const { id } = jwt.verify(token, SECRET);
+    const decoded = jwt.verify(token, SECRET);
 
     const user = db.prepare(
-      'SELECT * FROM users WHERE id = ?'
-    ).get(id);
+      'SELECT * FROM users WHERE id=?'
+    ).get(decoded.id);
 
-    if (!user || !user.active) {
-      throw new Error('Inactive session');
-    }
+    const session = db.prepare(
+      'SELECT session_id FROM sessions WHERE user_id=?'
+    ).get(decoded.id);
+
+    if (
+      !user ||
+      !user.active ||
+      !session ||
+      session.session_id !== decoded.sid
+    ) throw new Error();
 
     req.user = user;
     next();
-
   } catch {
-    res.status(401).json({
-      error: 'Please sign in again'
-    });
+    res.status(401).json({ error: 'Login required' });
   }
+}
+
+const adminOnly = (req, res, next) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin only' });
+  }
+  next();
 };
 
-const pub = user => ({
-  id: user.id,
-  username: user.username,
-  role: user.role,
-  active: !!user.active,
-  reseller_limit: user.reseller_limit || 0,
-  created_by: user.created_by,
-  created_at: user.created_at,
-  last_login: user.last_login
-});
+const clients = new Map();
 
-app.get('/', (req, res) => {
-  const indexPath = path.join(publicDir, 'index.html');
+async function connectBot(id, token) {
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds]
+  });
 
-  if (fs.existsSync(indexPath)) {
-    return res.sendFile(indexPath);
+  try {
+    await client.login(token);
+
+    clients.set(id, client);
+
+    client.on('error', err => {
+      console.error('Bot client error:', err.message);
+    });
+
+    return client;
+  } catch (err) {
+    client.destroy();
+    throw new Error('Discord token is invalid or login failed');
+  }
+}
+
+async function loadBots() {
+  const rows = db.prepare('SELECT * FROM bots').all();
+
+  for (const bot of rows) {
+    try {
+      const token = decrypt(bot.token_enc, bot.iv);
+      await connectBot(bot.id, token);
+    } catch (err) {
+      console.error(`Bot ${bot.id} could not connect:`, err.message);
+    }
+  }
+}
+
+function ownedBot(req, id) {
+  if (req.user.role === 'admin') {
+    return db.prepare('SELECT * FROM bots WHERE id=?').get(id);
   }
 
-  res.status(503).type('text').send(
-    'HUKUM Dashboard backend is running, but public/index.html is missing. Add your dashboard frontend inside the public folder.'
-  );
-});
-
-app.get('/healthz', (req, res) => {
-  res.send('ok');
-});
+  return db.prepare(
+    'SELECT * FROM bots WHERE id=? AND owner_id=?'
+  ).get(id, req.user.id);
+}
 
 // LOGIN
 
 app.post('/api/login', rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false
+  limit: 10
 }), (req, res) => {
-
   const { username, password } = req.body || {};
 
-  const user = typeof username === 'string'
-    ? db.prepare(
-        'SELECT * FROM users WHERE username = ?'
-      ).get(username)
-    : null;
+  const user = db.prepare(
+    'SELECT * FROM users WHERE username=?'
+  ).get(username || '');
 
   if (
     !user ||
@@ -210,25 +290,31 @@ app.post('/api/login', rateLimit({
     !bcrypt.compareSync(password, user.hash)
   ) {
     return res.status(401).json({
-      error: 'Incorrect username or password'
+      error: 'Invalid username or password'
     });
   }
 
   if (!user.active) {
-    return res.status(403).json({
-      error: 'Account disabled'
-    });
+    return res.status(403).json({ error: 'Account disabled' });
   }
 
-  db.prepare(
-    'UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?'
-  ).run(user.id);
+  const sid = crypto.randomUUID();
 
-  setSession(res, user);
-  res.json(pub(user));
+  db.prepare(`
+    INSERT INTO sessions(user_id,session_id)
+    VALUES(?,?)
+    ON CONFLICT(user_id)
+    DO UPDATE SET session_id=excluded.session_id
+  `).run(user.id, sid);
+
+  setCookie(res, user, sid);
+  res.json(publicUser(user));
 });
 
-app.post('/api/logout', (req, res) => {
+app.post('/api/logout', auth, (req, res) => {
+  db.prepare('DELETE FROM sessions WHERE user_id=?')
+    .run(req.user.id);
+
   res.clearCookie('hk', {
     httpOnly: true,
     secure: PROD,
@@ -239,707 +325,549 @@ app.post('/api/logout', (req, res) => {
 });
 
 app.get('/api/me', auth, (req, res) => {
-  res.json(pub(req.user));
+  res.json(publicUser(req.user));
 });
 
-// USER MANAGEMENT
-
-const validUser = body =>
-  /^[a-zA-Z0-9_]{3,24}$/.test(body.username || '') &&
-  typeof body.password === 'string' &&
-  body.password.length >= 8 &&
-  body.password.length <= 100;
+// ACCOUNT MANAGEMENT
 
 app.get('/api/users', auth, (req, res) => {
+  if (req.user.role === 'user') {
+    return res.status(403).json({ error: 'Not allowed' });
+  }
+
+  let rows;
 
   if (req.user.role === 'admin') {
-    return res.json(
-      db.prepare(
-        "SELECT * FROM users WHERE role != 'admin' ORDER BY id"
-      ).all().map(pub)
-    );
+    rows = db.prepare(
+      "SELECT * FROM users WHERE role!='admin' ORDER BY id DESC"
+    ).all();
+  } else {
+    rows = db.prepare(
+      'SELECT * FROM users WHERE created_by=? ORDER BY id DESC'
+    ).all(req.user.id);
   }
 
-  if (req.user.role === 'reseller') {
-    return res.json(
-      db.prepare(
-        'SELECT * FROM users WHERE created_by = ? ORDER BY id'
-      ).all(req.user.id).map(pub)
-    );
-  }
-
-  return res.status(403).json({
-    error: 'Not allowed'
-  });
+  res.json(rows.map(publicUser));
 });
 
 app.post('/api/users', auth, (req, res) => {
-
-  const body = req.body || {};
+  const { username, password } = req.body || {};
 
   if (!['admin', 'reseller'].includes(req.user.role)) {
-    return res.status(403).json({
-      error: 'Not allowed'
-    });
+    return res.status(403).json({ error: 'Not allowed' });
   }
 
-  if (!validUser(body)) {
-    return res.status(400).json({
-      error: 'Username must be 3-24 characters and password at least 8 characters'
-    });
+  if (!/^[a-zA-Z0-9_]{3,24}$/.test(username || '')) {
+    return res.status(400).json({ error: 'Invalid username' });
   }
 
-  const totalUsed = db.prepare(
-    "SELECT COUNT(*) AS c FROM users WHERE role IN ('reseller', 'user')"
-  ).get().c;
-
-  if (totalUsed >= 100) {
-    return res.status(400).json({
-      error: 'Admin limit of 100 total accounts reached'
-    });
+  if (
+    typeof password !== 'string' ||
+    password.length < 8 ||
+    password.length > 100
+  ) {
+    return res.status(400).json({ error: 'Password must be 8-100 characters' });
   }
 
-  let role = 'user';
-  let limit = 0;
+  const role = req.user.role === 'admin' &&
+    req.body.role === 'reseller' ? 'reseller' : 'user';
 
-  if (req.user.role === 'admin') {
+  const botLimit = Math.max(
+    0,
+    Math.min(100, Number(req.body.bot_limit) || 0)
+  );
 
-    role = body.role === 'reseller' ? 'reseller' : 'user';
+  const resellerLimit = role === 'reseller'
+    ? Math.max(0, Math.min(100, Number(req.body.reseller_limit) || 0))
+    : 0;
 
-    if (role === 'reseller') {
-      limit = Math.max(
-        0,
-        Math.min(100, Number(body.reseller_limit) || 0)
-      );
-    }
-
-  } else {
-
+  if (req.user.role === 'reseller') {
     const used = db.prepare(
-      "SELECT COUNT(*) AS c FROM users WHERE created_by = ? AND role = 'user'"
-    ).get(req.user.id).c;
+      "SELECT COUNT(*) AS n FROM users WHERE created_by=? AND role='user'"
+    ).get(req.user.id).n;
 
     if (used >= req.user.reseller_limit) {
-      return res.status(400).json({
-        error: 'Your assigned customer limit has been reached'
-      });
+      return res.status(403).json({ error: 'Customer limit reached' });
+    }
+
+    const allocated = db.prepare(
+      'SELECT COALESCE(SUM(bot_limit),0) AS n FROM users WHERE created_by=?'
+    ).get(req.user.id).n;
+
+    if (allocated + botLimit > req.user.bot_limit) {
+      return res.status(403).json({ error: 'Bot allocation limit exceeded' });
+    }
+  }
+
+  if (req.user.role === 'admin') {
+    const count = db.prepare(
+      "SELECT COUNT(*) AS n FROM users WHERE role IN ('user','reseller')"
+    ).get().n;
+
+    if (count >= 100) {
+      return res.status(403).json({ error: '100 account limit reached' });
     }
   }
 
   try {
-
-    db.prepare(`
+    const result = db.prepare(`
       INSERT INTO users(
-        username, hash, role, reseller_limit, created_by
-      )
-      VALUES(?, ?, ?, ?, ?)
+        username,hash,role,bot_limit,reseller_limit,created_by
+      ) VALUES(?,?,?,?,?,?)
     `).run(
-      body.username,
-      bcrypt.hashSync(body.password, 12),
+      username,
+      bcrypt.hashSync(password, 12),
       role,
-      limit,
+      botLimit,
+      resellerLimit,
       req.user.role === 'admin' ? null : req.user.id
     );
 
-    res.json({ ok: true });
-
+    res.json({ ok: true, id: result.lastInsertRowid });
   } catch {
-    res.status(409).json({
-      error: 'Username already exists'
-    });
+    res.status(409).json({ error: 'Username already exists' });
   }
 });
 
 app.patch('/api/users/:id', auth, (req, res) => {
-
   const id = Number(req.params.id);
 
-  const user = db.prepare(
-    'SELECT * FROM users WHERE id = ?'
+  const target = db.prepare(
+    'SELECT * FROM users WHERE id=?'
   ).get(id);
 
-  if (!user || user.role === 'admin') {
-    return res.status(404).json({
-      error: 'User not found'
-    });
-  }
-
-  if (!['admin', 'reseller'].includes(req.user.role)) {
-    return res.status(403).json({
-      error: 'Not allowed'
-    });
+  if (!target || target.role === 'admin') {
+    return res.status(404).json({ error: 'User not found' });
   }
 
   if (
-    req.user.role === 'reseller' &&
-    user.created_by !== req.user.id
+    req.user.role !== 'admin' &&
+    target.created_by !== req.user.id
   ) {
-    return res.status(403).json({
-      error: 'Not your customer'
-    });
+    return res.status(403).json({ error: 'Not your customer' });
   }
 
-  const body = req.body || {};
-
-  if (req.user.role === 'admin' && body.role === 'reseller') {
-    db.prepare(
-      "UPDATE users SET role = 'reseller', reseller_limit = ? WHERE id = ?"
-    ).run(
-      Math.max(0, Math.min(100, Number(body.reseller_limit) || 0)),
-      id
-    );
+  if (!['admin', 'reseller'].includes(req.user.role)) {
+    return res.status(403).json({ error: 'Not allowed' });
   }
 
-  if (req.user.role === 'admin' && body.role === 'user') {
-    db.prepare(
-      "UPDATE users SET role = 'user', reseller_limit = 0 WHERE id = ?"
-    ).run(id);
+  const { active, password } = req.body || {};
+
+  if (typeof active === 'boolean') {
+    db.prepare('UPDATE users SET active=? WHERE id=?')
+      .run(Number(active), id);
   }
 
-  if (typeof body.active === 'boolean') {
-    db.prepare(
-      'UPDATE users SET active = ? WHERE id = ?'
-    ).run(Number(body.active), id);
-  }
-
-  if (body.password !== undefined) {
-
-    if (
-      typeof body.password !== 'string' ||
-      body.password.length < 8 ||
-      body.password.length > 100
-    ) {
-      return res.status(400).json({
-        error: 'Password must be 8-100 characters'
-      });
+  if (password !== undefined) {
+    if (typeof password !== 'string' || password.length < 8) {
+      return res.status(400).json({ error: 'Password too short' });
     }
 
-    db.prepare(
-      'UPDATE users SET hash = ? WHERE id = ?'
-    ).run(bcrypt.hashSync(body.password, 12), id);
+    db.prepare('UPDATE users SET hash=? WHERE id=?')
+      .run(bcrypt.hashSync(password, 12), id);
   }
+
+  if (req.user.role === 'admin') {
+    if (req.body.bot_limit !== undefined) {
+      const limit = Math.max(0, Math.min(100, Number(req.body.bot_limit) || 0));
+
+      const current = db.prepare(
+        'SELECT COUNT(*) AS n FROM bots WHERE owner_id=?'
+      ).get(id).n;
+
+      if (limit < current) {
+        return res.status(400).json({ error: 'Limit is below current bot count' });
+      }
+
+      db.prepare('UPDATE users SET bot_limit=? WHERE id=?').run(limit, id);
+    }
+
+    if (target.role === 'reseller' && req.body.reseller_limit !== undefined) {
+      db.prepare('UPDATE users SET reseller_limit=? WHERE id=?')
+        .run(Math.max(0, Math.min(100, Number(req.body.reseller_limit) || 0)), id);
+    }
+  }
+
+  db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
 
   res.json({ ok: true });
 });
 
 app.delete('/api/users/:id', auth, (req, res) => {
-
   const id = Number(req.params.id);
 
-  const user = db.prepare(
-    'SELECT * FROM users WHERE id = ?'
+  const target = db.prepare(
+    'SELECT * FROM users WHERE id=?'
   ).get(id);
 
-  if (!user || user.role === 'admin') {
-    return res.status(404).json({
-      error: 'User not found'
-    });
-  }
-
-  if (!['admin', 'reseller'].includes(req.user.role)) {
-    return res.status(403).json({
-      error: 'Not allowed'
-    });
+  if (!target || target.role === 'admin') {
+    return res.status(404).json({ error: 'User not found' });
   }
 
   if (
-    req.user.role === 'reseller' &&
-    user.created_by !== req.user.id
+    req.user.role !== 'admin' &&
+    target.created_by !== req.user.id
   ) {
-    return res.status(403).json({
-      error: 'Not your customer'
-    });
+    return res.status(403).json({ error: 'Not your customer' });
   }
 
-  db.prepare(
-    'DELETE FROM users WHERE id = ?'
-  ).run(id);
+  if (!['admin', 'reseller'].includes(req.user.role)) {
+    return res.status(403).json({ error: 'Not allowed' });
+  }
+
+  const owned = db.prepare('SELECT id FROM bots WHERE owner_id=?').all(id);
+
+  for (const bot of owned) {
+    clients.get(bot.id)?.destroy();
+    clients.delete(bot.id);
+  }
+
+  db.prepare('DELETE FROM users WHERE id=?').run(id);
 
   res.json({ ok: true });
 });
 
-// OFFICIAL DISCORD BOT
+// BOT TOKEN MANAGEMENT
 
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildVoiceStates
-  ]
+app.get('/api/bots', auth, (req, res) => {
+  const rows = req.user.role === 'admin'
+    ? db.prepare('SELECT * FROM bots ORDER BY id DESC').all()
+    : db.prepare('SELECT * FROM bots WHERE owner_id=? ORDER BY id DESC')
+        .all(req.user.id);
+
+  res.json(rows.map(bot => ({
+    id: bot.id,
+    owner_id: bot.owner_id,
+    name: bot.bot_name,
+    bot_id: bot.bot_id,
+    tag: bot.tag,
+    connected: clients.get(bot.id)?.isReady() || false,
+    created_at: bot.created_at
+  })));
 });
 
-let botReady = false;
-const voice = new Map();
+app.post('/api/bots', auth, rateLimit({
+  windowMs: 60 * 1000,
+  limit: 5
+}), async (req, res) => {
+  const { token } = req.body || {};
 
-client.once('ready', () => {
-  botReady = true;
-  console.log(`Discord bot connected as ${client.user.tag}`);
-});
-
-client.on('error', error => {
-  console.error('Discord client error', error);
-});
-
-client.on('shardDisconnect', () => {
-  botReady = false;
-});
-
-if (E.DISCORD_BOT_TOKEN) {
-  client.login(E.DISCORD_BOT_TOKEN)
-    .catch(error => {
-      console.error('Discord bot login failed:', error.message);
-    });
-}
-
-const requireBot = (req, res, next) => {
-
-  if (!E.DISCORD_BOT_TOKEN) {
-    return res.status(503).json({
-      error: 'Set DISCORD_BOT_TOKEN in Render Environment'
-    });
+  if (typeof token !== 'string' || token.length < 30 || token.length > 200) {
+    return res.status(400).json({ error: 'Invalid bot token format' });
   }
 
-  if (!botReady) {
-    return res.status(503).json({
-      error: 'Discord bot is connecting. Try again shortly.'
-    });
+  const count = db.prepare(
+    'SELECT COUNT(*) AS n FROM bots WHERE owner_id=?'
+  ).get(req.user.id).n;
+
+  if (count >= req.user.bot_limit) {
+    return res.status(403).json({ error: 'Your bot token limit is reached' });
   }
 
-  next();
-};
-
-const getGuild = id => client.guilds.cache.get(id);
-const getState = id => voice.get(id);
-
-// DISCORD STATUS
-
-app.get('/api/discord/status', auth, (req, res) => {
-  res.json({
-    configured: !!E.DISCORD_BOT_TOKEN,
-    ready: botReady,
-    tag: client.user?.tag || null
-  });
-});
-
-// SERVER LIST
-
-app.get('/api/discord/guilds', auth, requireBot, (req, res) => {
-
-  res.json(
-    client.guilds.cache.map(guild => ({
-      id: guild.id,
-      name: guild.name,
-      icon: guild.iconURL({ size: 64 }),
-      memberCount: guild.memberCount
-    }))
-  );
-});
-
-// CHANNEL LIST
-
-app.get('/api/discord/channels', auth, requireBot, async (req, res) => {
+  let client;
 
   try {
-
-    const guild = getGuild(
-      String(req.query.guildId || '')
-    );
-
-    if (!guild) {
-      return res.status(404).json({
-        error: 'Server not found or bot is not a member'
-      });
-    }
-
-    const channels = await guild.channels.fetch();
-
-    const list = [...channels.values()]
-      .filter(Boolean)
-      .sort((a, b) => (a.rawPosition || 0) - (b.rawPosition || 0));
-
-    res.json(
-      list.filter(channel => [
-        ChannelType.GuildCategory,
-        ChannelType.GuildText,
-        ChannelType.GuildAnnouncement,
-        ChannelType.GuildVoice,
-        ChannelType.GuildStageVoice
-      ].includes(channel.type)).map(channel => ({
-        id: channel.id,
-        name: channel.name,
-        type: channel.type,
-        parentId: channel.parentId,
-        category: channel.type === ChannelType.GuildCategory,
-        voice: [
-          ChannelType.GuildVoice,
-          ChannelType.GuildStageVoice
-        ].includes(channel.type)
-      }))
-    );
-
-  } catch (error) {
-
-    res.status(500).json({
-      error: 'Could not load channels: ' + error.message
-    });
-  }
-});
-
-// JOIN VOICE
-
-app.post('/api/voice/join', auth, requireBot, async (req, res) => {
-
-  try {
-
-    const { guildId, channelId } = req.body || {};
-
-    const guild = getGuild(String(guildId || ''));
-
-    if (!guild) {
-      return res.status(404).json({
-        error: 'Server not found'
-      });
-    }
-
-    const channel = await guild.channels.fetch(
-      String(channelId || '')
-    );
-
-    if (
-      !channel ||
-      ![
-        ChannelType.GuildVoice,
-        ChannelType.GuildStageVoice
-      ].includes(channel.type)
-    ) {
-      return res.status(400).json({
-        error: 'Choose a voice channel'
-      });
-    }
-
-    const me = await guild.members.fetchMe();
-    const permissions = channel.permissionsFor(me);
-
-    if (!permissions?.has([
-      PermissionFlagsBits.ViewChannel,
-      PermissionFlagsBits.Connect,
-      PermissionFlagsBits.Speak
-    ])) {
-      return res.status(403).json({
-        error: 'Bot needs View Channel, Connect and Speak permissions'
-      });
-    }
-
-    const old = voice.get(guild.id);
-
-    if (old?.connection) {
-      old.connection.destroy();
-    }
-
-    const connection = joinVoiceChannel({
-      channelId: channel.id,
-      guildId: guild.id,
-      adapterCreator: guild.voiceAdapterCreator,
-      selfDeaf: true
+    client = new Client({
+      intents: [GatewayIntentBits.Guilds]
     });
 
-    await entersState(
-      connection,
-      VoiceConnectionStatus.Ready,
-      15000
+    await client.login(token);
+
+    const user = client.user;
+
+    if (!user) throw new Error('Bot login failed');
+
+    const encrypted = encrypt(token);
+
+    const result = db.prepare(`
+      INSERT INTO bots(owner_id,bot_name,bot_id,token_enc,iv,tag)
+      VALUES(?,?,?,?,?,?)
+    `).run(
+      req.user.id,
+      user.username,
+      user.id,
+      encrypted.data,
+      encrypted.iv,
+      user.tag
     );
 
-    const player = createAudioPlayer({
-      behaviors: {
-        noSubscriber: NoSubscriberBehavior.Pause
-      }
+    clients.set(Number(result.lastInsertRowid), client);
+
+    client.on('error', err => {
+      console.error('Bot error:', err.message);
     });
-
-    connection.subscribe(player);
-
-    voice.set(guild.id, {
-      connection,
-      player,
-      channelId: channel.id,
-      resource: null,
-      volume: 0.7
-    });
-
-    connection.on(
-      VoiceConnectionStatus.Disconnected,
-      () => {
-        const state = voice.get(guild.id);
-
-        if (state?.connection === connection) {
-          voice.delete(guild.id);
-        }
-      }
-    );
 
     res.json({
       ok: true,
-      channel: channel.name
+      id: result.lastInsertRowid,
+      name: user.username,
+      tag: user.tag
     });
 
-  } catch (error) {
-
-    res.status(500).json({
-      error: 'Voice join failed: ' + error.message
-    });
-  }
-});
-
-// LEAVE VOICE
-
-app.post('/api/voice/leave', auth, requireBot, (req, res) => {
-
-  const guildId = String(req.body?.guildId || '');
-  const state = getState(guildId);
-
-  if (!state) {
-    return res.status(400).json({
-      error: 'Bot is not connected to voice'
-    });
-  }
-
-  state.player.stop(true);
-  state.connection.destroy();
-  voice.delete(guildId);
-
-  res.json({ ok: true });
-});
-
-// MUSIC PLAY
-
-app.post('/api/music/play', auth, requireBot, async (req, res) => {
-
-  try {
-
-    const { guildId, url } = req.body || {};
-
-    const state = getState(String(guildId || ''));
-
-    if (!state) {
-      return res.status(400).json({
-        error: 'Join a voice channel first'
-      });
-    }
-
-    if (
-      typeof url !== 'string' ||
-      url.length > 1500 ||
-      !/^https:\/\//i.test(url)
-    ) {
-      return res.status(400).json({
-        error: 'Enter a valid HTTPS audio or YouTube URL'
-      });
-    }
-
-    let stream;
-    let type;
-
-    if (play.yt_validate(url) === 'video') {
-
-      const data = await play.stream(url);
-      stream = data.stream;
-      type = data.type;
-
-    } else {
-
-      const response = await fetch(url);
-
-      if (!response.ok || !response.body) {
-        throw new Error('Could not open audio URL');
-      }
-
-      const { Readable } = require('stream');
-
-      stream = Readable.fromWeb(response.body);
-      type = StreamType.Arbitrary;
-    }
-
-    const resource = createAudioResource(stream, {
-      inputType: type,
-      inlineVolume: true
-    });
-
-    resource.volume.setVolume(state.volume);
-
-    state.resource = resource;
-    state.player.play(resource);
-
-    res.json({
-      ok: true,
-      title: play.yt_validate(url) === 'video'
-        ? 'YouTube audio'
-        : 'Audio URL'
-    });
-
-  } catch (error) {
+  } catch (err) {
+    if (client) client.destroy();
 
     res.status(400).json({
-      error: 'Playback failed: ' + error.message
+      error: 'Could not add bot. Check token and try again.'
     });
   }
 });
 
-// MUSIC CONTROL
+app.delete('/api/bots/:id', auth, (req, res) => {
+  const id = Number(req.params.id);
+  const bot = ownedBot(req, id);
 
-app.post('/api/music/control', auth, requireBot, (req, res) => {
-
-  const { guildId, action, volume } = req.body || {};
-
-  const state = getState(String(guildId || ''));
-
-  if (!state) {
-    return res.status(400).json({
-      error: 'Bot is not connected to voice'
-    });
+  if (!bot) {
+    return res.status(404).json({ error: 'Bot not found' });
   }
 
-  if (action === 'pause') {
-    state.player.pause();
+  clients.get(id)?.destroy();
+  clients.delete(id);
 
-  } else if (action === 'resume') {
-    state.player.unpause();
+  db.prepare('DELETE FROM bots WHERE id=?').run(id);
 
-  } else if (action === 'stop') {
-    state.player.stop(true);
-
-  } else if (action === 'volume') {
-
-    state.volume = Math.max(
-      0,
-      Math.min(2, Number(volume) || 0)
-    );
-
-    if (state.resource?.volume) {
-      state.resource.volume.setVolume(state.volume);
-    }
-
-  } else {
-
-    return res.status(400).json({
-      error: 'Unknown music action'
-    });
-  }
-
-  res.json({
-    ok: true,
-    volume: state.volume
-  });
+  res.json({ ok: true });
 });
 
-// ANNOUNCEMENT
+app.get('/api/bots/:id/guilds', auth, (req, res) => {
+  const bot = ownedBot(req, Number(req.params.id));
 
-app.post('/api/announce', auth, requireBot, async (req, res) => {
-
-  try {
-
-    const { guildId, channelId, message } = req.body || {};
-
-    const guild = getGuild(String(guildId || ''));
-
-    if (!guild) {
-      return res.status(404).json({
-        error: 'Server not found'
-      });
-    }
-
-    if (
-      typeof message !== 'string' ||
-      !message.trim() ||
-      message.length > 1900
-    ) {
-      return res.status(400).json({
-        error: 'Message must be 1-1900 characters'
-      });
-    }
-
-    const channel = await guild.channels.fetch(
-      String(channelId || '')
-    );
-
-    if (!channel?.isTextBased() || !channel.send) {
-      return res.status(400).json({
-        error: 'Choose a text channel'
-      });
-    }
-
-    const me = await guild.members.fetchMe();
-
-    if (!channel.permissionsFor(me)?.has(
-      PermissionFlagsBits.SendMessages
-    )) {
-      return res.status(403).json({
-        error: 'Bot needs Send Messages permission'
-      });
-    }
-
-    await channel.send({
-      content: message.trim(),
-      allowedMentions: { parse: [] }
-    });
-
-    res.json({ ok: true });
-
-  } catch (error) {
-
-    res.status(500).json({
-      error: 'Announcement failed: ' + error.message
-    });
+  if (!bot) {
+    return res.status(404).json({ error: 'Bot not found' });
   }
+
+  const client = clients.get(bot.id);
+
+  if (!client?.isReady()) {
+    return res.status(503).json({ error: 'Bot is offline' });
+  }
+
+  res.json(client.guilds.cache.map(g => ({
+    id: g.id,
+    name: g.name,
+    icon: g.iconURL({ size: 64 })
+  })));
 });
 
 // DASHBOARD STATS
 
 app.get('/api/stats', auth, (req, res) => {
+  const bots = req.user.role === 'admin'
+    ? db.prepare('SELECT COUNT(*) AS n FROM bots').get().n
+    : db.prepare('SELECT COUNT(*) AS n FROM bots WHERE owner_id=?')
+        .get(req.user.id).n;
 
   res.json({
-    users: db.prepare(
-      "SELECT COUNT(*) AS c FROM users WHERE role != 'admin'"
-    ).get().c,
-
-    resellers: db.prepare(
-      "SELECT COUNT(*) AS c FROM users WHERE role = 'reseller'"
-    ).get().c,
-
-    customers: db.prepare(
-      "SELECT COUNT(*) AS c FROM users WHERE role = 'user'"
-    ).get().c,
-
-    botReady,
+    bots,
+    botLimit: req.user.bot_limit,
+    role: req.user.role,
+    botOnline: [...clients.values()].filter(c => c.isReady()).length,
     uptime: Math.floor(process.uptime())
   });
 });
 
-// START SERVER
+// FRONTEND
 
-const server = app.listen(PORT, () => {
-  console.log('HUKUM Dashboard listening on ' + PORT);
+app.get('/', (req, res) => {
+  res.type('html').send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HUKUM Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090811;color:#f6f3ff;font-family:Arial,sans-serif}
+header{padding:22px 6%;border-bottom:1px solid #292039;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:25px;font-weight:900;color:#b88aff;letter-spacing:2px}
+main{max-width:1050px;margin:35px auto;padding:20px}
+.card{background:#151020;border:1px solid #382653;border-radius:17px;padding:23px;margin-bottom:20px;box-shadow:0 10px 35px #0005}
+h2{color:#c49aff}
+input,select{width:100%;padding:14px;margin:8px 0;background:#0c0913;color:white;border:1px solid #493366;border-radius:9px}
+button{padding:13px 18px;background:#873bda;color:white;border:0;border-radius:9px;font-weight:bold;cursor:pointer;margin:5px}
+button:hover{background:#a65cf2}
+.small{color:#aaa;font-size:13px}
+.item{padding:14px;margin:10px 0;background:#211831;border-radius:10px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.hidden{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px}
+#message{color:#d6aaff;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header><div class="logo">HUKUM</div><div>BOT MANAGEMENT</div></header>
+<main>
+<div id="login" class="card">
+<h2>Welcome Back</h2>
+<p class="small">Sign in to your HUKUM account</p>
+<input id="username" placeholder="Username">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">LOGIN</button>
+</div>
+
+<div id="dashboard" class="hidden">
+<div class="card">
+<h2 id="welcome">Dashboard</h2>
+<div class="grid">
+<div class="card"><div class="small">YOUR BOTS</div><h2 id="botCount">0</h2></div>
+<div class="card"><div class="small">BOT LIMIT</div><h2 id="botLimit">0</h2></div>
+<div class="card"><div class="small">ACCOUNT ROLE</div><h2 id="role">User</h2></div>
+</div>
+<button onclick="logout()">LOGOUT</button>
+</div>
+
+<div class="card">
+<h2>Add Your Discord Bot</h2>
+<p class="small">Paste your own Discord application bot token. It will be encrypted before storage.</p>
+<input id="botToken" type="password" placeholder="Discord Bot Token">
+<button onclick="addBot()">ADD BOT</button>
+</div>
+
+<div class="card">
+<h2>Your Bots</h2>
+<div id="bots"></div>
+</div>
+
+<div id="management" class="card hidden">
+<h2>Create Account</h2>
+<input id="newUsername" placeholder="New username">
+<input id="newPassword" type="password" placeholder="New password">
+<select id="newRole">
+<option value="user">User</option>
+<option value="reseller">Reseller</option>
+</select>
+<input id="newBotLimit" type="number" min="0" max="100" placeholder="Bot token limit">
+<input id="newResellerLimit" type="number" min="0" max="100" placeholder="Customer limit (Admin only)">
+<button onclick="createUser()">CREATE ACCOUNT</button>
+<h2>Accounts</h2>
+<div id="users"></div>
+</div>
+<p id="message"></p>
+</div>
+</main>
+<script>
+let me=null;
+async function api(url,method='GET',body){
+ const r=await fetch(url,{
+  method,
+  credentials:'same-origin',
+  headers:{'Content-Type':'application/json'},
+  body:body?JSON.stringify(body):undefined
+ });
+ const d=await r.json().catch(()=>({error:'Server error'}));
+ if(!r.ok)throw Error(d.error||'Request failed');
+ return d;
+}
+function msg(t){document.getElementById('message').textContent=t}
+async function login(){
+ try{
+  me=await api('/api/login','POST',{
+   username:document.getElementById('username').value,
+   password:document.getElementById('password').value
+  });
+  show();
+ }catch(e){msg(e.message)}
+}
+async function show(){
+ document.getElementById('login').classList.add('hidden');
+ document.getElementById('dashboard').classList.remove('hidden');
+ document.getElementById('welcome').textContent='Welcome, '+me.username;
+ document.getElementById('role').textContent=me.role.toUpperCase();
+ document.getElementById('management').classList.toggle('hidden',me.role==='user');
+ await refresh();
+}
+async function refresh(){
+ try{
+  const s=await api('/api/stats');
+  document.getElementById('botCount').textContent=s.bots;
+  document.getElementById('botLimit').textContent=s.botLimit;
+  const bots=await api('/api/bots');
+  document.getElementById('bots').innerHTML=bots.map(b=>
+   '<div class="item"><div><b>'+escapeHtml(b.name)+'</b><br><span class="small">'+escapeHtml(b.tag||'')+' · '+(b.connected?'Online':'Offline')+'</span></div><button onclick="guilds('+b.id+')">SERVERS</button><button onclick="removeBot('+b.id+')">DELETE</button></div>'
+  ).join('')||'No bots added yet';
+  if(me.role!=='user'){
+   const users=await api('/api/users');
+   document.getElementById('users').innerHTML=users.map(u=>
+    '<div class="item"><div><b>'+escapeHtml(u.username)+'</b><br><span class="small">'+u.role+' · Bot limit: '+u.bot_limit+' · Customers: '+u.reseller_limit+'</span></div><button onclick="toggleUser('+u.id+','+(!u.active)+')">'+(u.active?'DISABLE':'ENABLE')+'</button><button onclick="deleteUser('+u.id+')">DELETE</button></div>'
+   ).join('')||'No accounts';
+  }
+ }catch(e){msg(e.message)}
+}
+function escapeHtml(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+ }[c]));
+}
+async function addBot(){
+ try{
+  const token=document.getElementById('botToken').value.trim();
+  await api('/api/bots','POST',{token});
+  document.getElementById('botToken').value='';
+  msg('Bot added successfully');
+  refresh();
+ }catch(e){msg(e.message)}
+}
+async function removeBot(id){
+ if(!confirm('Delete this bot?'))return;
+ try{await api('/api/bots/'+id,'DELETE');refresh()}
+ catch(e){msg(e.message)}
+}
+async function guilds(id){
+ try{
+  const g=await api('/api/bots/'+id+'/guilds');
+  alert(g.map(x=>x.name).join('\\n')||'No servers found');
+ }catch(e){msg(e.message)}
+}
+async function createUser(){
+ try{
+  await api('/api/users','POST',{
+   username:document.getElementById('newUsername').value,
+   password:document.getElementById('newPassword').value,
+   role:document.getElementById('newRole').value,
+   bot_limit:Number(document.getElementById('newBotLimit').value||0),
+   reseller_limit:Number(document.getElementById('newResellerLimit').value||0)
+  });
+  msg('Account created');
+  refresh();
+ }catch(e){msg(e.message)}
+}
+async function toggleUser(id,active){
+ try{await api('/api/users/'+id,'PATCH',{active});refresh()}
+ catch(e){msg(e.message)}
+}
+async function deleteUser(id){
+ if(!confirm('Delete this account and its bots?'))return;
+ try{await api('/api/users/'+id,'DELETE');refresh()}
+ catch(e){msg(e.message)}
+}
+async function logout(){
+ try{await api('/api/logout','POST',{});}catch(e){}
+ location.reload();
+}
+(async()=>{
+ try{me=await api('/api/me');show()}catch(e){}
+})();
+</script>
+</body>
+</html>`);
 });
 
-// SHUTDOWN
+app.get('/healthz', (req, res) => res.send('ok'));
 
-function shutdown() {
+const server = app.listen(PORT, () => {
+  console.log('HUKUM Dashboard running on port ' + PORT);
+  loadBots();
+});
 
+async function shutdown() {
   server.close();
 
-  for (const state of voice.values()) {
-    try {
-      state.player.stop(true);
-      state.connection.destroy();
-    } catch {}
+  for (const client of clients.values()) {
+    try { client.destroy(); } catch {}
   }
 
-  voice.clear();
+  clients.clear();
 
-  try {
-    client.destroy();
-  } catch {}
-
-  try {
-    db.close();
-  } catch {}
+  try { db.close(); } catch {}
 
   process.exit(0);
 }
