@@ -1,98 +1,52 @@
 
-# HUKUM DASHBOARD
+# 👑 HUKUM DASHBOARD
 
 ### BIG DADDY SYSTEM
 
-A premium Discord Bot Management Dashboard built with Node.js, Express, SQLite, Discord.js and a responsive web interface.
+A Discord account-based dashboard built with Node.js, Express, Discord OAuth2 and SQLite sessions.
 
 ---
 
-## Project Information
+## ✨ Features
 
-| Property | Value |
-|---|---|
-| Project | HUKUM DASHBOARD |
-| Brand | BIG DADDY SYSTEM |
-| Runtime | Node.js |
-| Backend | Express.js |
-| Database | SQLite |
-| Discord Library | discord.js |
-| Frontend | HTML, CSS, JavaScript |
-| Hosting | Render |
-
-## Features
-
-### Authentication
-- Admin login
-- Secure password verification
-- HTTP-only session cookies
-- CSRF protection
+- Discord OAuth2 authentication
+- Secure session cookies
 - Login and logout
-- Animated login success and error feedback
-
-### Dashboard
-- Overview statistics
-- Bot status
-- Online and offline information
-- Activity logs
-- Settings interface
-
-### Bot Management
-- Add official Discord bots
-- Secure token storage
-- Start bots
-- Stop bots
-- Delete bots
-- Refresh bot status
-
-### Security
-- Password hashing
-- Encrypted bot credentials
-- Server-side authentication
-- Session protection
-- CSRF validation
-- Rate limiting
-- Never return bot tokens to frontend
-- Never store passwords or bot tokens in browser storage
-
-### Interface
-- Premium black and purple design
-- Neon pink highlights
-- Cyan accents
+- Dashboard overview
+- Discord server listing
 - Responsive sidebar
-- Desktop and mobile support
-- Animated login screen
-- Dashboard navigation
+- Mobile-friendly interface
+- Black and purple glass UI
+- Activity and management module placeholders
 
----
-
-## Repository Structure
+## 📁 Project Structure
 
 ```text
 hukum-dashboard/
 │
 ├── public/
 │   ├── index.html
-│   ├── script.js
-│   └── style.css
+│   ├── style.css
+│   └── script.js
 │
-├── README.md
+├── data/
+│
 ├── package.json
+├── server.js
 ├── render.yaml
-└── server.js
+├── .env
+├── .gitignore
+└── README.md
 ```
 
----
-
-## Requirements
+## 💻 Requirements
 
 - Node.js 20 or newer
 - npm
-- GitHub account
-- Render account
-- Official Discord Developer Application
+- Discord Developer Application
+- Render account (for hosting)
 
-## Local Installation
+## 📦 Installation
 
 Clone the repository:
 
@@ -112,22 +66,6 @@ Install dependencies:
 npm install
 ```
 
-Create a `.env` file in the project root.
-
-Configure:
-
-```env
-APP_SECRET=your-long-random-secret
-ADMIN_USER=admin
-ADMIN_PASSWORD=your-strong-password
-PORT=3000
-DATABASE_URL=
-```
-
-Use a unique, randomly generated APP_SECRET and a strong administrator password.
-
-Never upload `.env` to GitHub.
-
 Start the dashboard:
 
 ```bash
@@ -140,169 +78,89 @@ Open:
 http://localhost:3000
 ```
 
----
+## 🔐 Discord OAuth2 Setup
 
-## Discord Bot Setup
+1. Open https://discord.com/developers/applications
+2. Create or select your Discord application.
+3. Open OAuth2 settings.
+4. Add your redirect URL:
 
-1. Open the Discord Developer Portal.
-2. Create a Discord application.
-3. Open the Bot section.
-4. Create an official bot.
-5. Copy its bot token.
-6. Open HUKUM Dashboard.
-7. Sign in.
-8. Open Bot Manager.
-9. Enter the bot name and official bot token.
-10. Save the bot.
+```text
+https://YOUR-DOMAIN/auth/discord/callback
+```
 
-Never use personal Discord account tokens or self-bots.
+5. Save the changes.
+6. Copy your Client ID and Client Secret.
 
-The bot requires the appropriate Discord permissions and intents for its configured functionality.
+## ⚙️ Environment Variables
 
----
+Configure these variables in your hosting provider:
 
-## Environment Variables
+```env
+NODE_ENV=production
+SESSION_SECRET=YOUR_LONG_RANDOM_SECRET
+DISCORD_CLIENT_ID=YOUR_DISCORD_CLIENT_ID
+DISCORD_CLIENT_SECRET=YOUR_DISCORD_CLIENT_SECRET
+DISCORD_REDIRECT_URI=https://YOUR-DOMAIN/auth/discord/callback
+```
 
-| Variable | Purpose |
-|---|---|
-| APP_SECRET | Session and application security |
-| ADMIN_USER | Initial administrator username |
-| ADMIN_PASSWORD | Initial administrator password |
-| PORT | Web server port |
-| DATABASE_URL | Database connection configuration |
+Never publish your Client Secret or SESSION_SECRET.
 
-Keep all credentials private.
+## 🚀 Render Deployment
 
----
-
-## Render Deployment
-
-1. Push the project to GitHub.
-2. Open Render.
-3. Select New Web Service.
-4. Connect the existing GitHub repository.
-5. Select the Node.js runtime.
-6. Set the build command:
+1. Push your project to GitHub.
+2. Open https://render.com
+3. Create a new Web Service.
+4. Connect your GitHub repository.
+5. Select Node as the runtime.
+6. Build command:
 
 ```bash
 npm install
 ```
 
-7. Set the start command:
+7. Start command:
 
 ```bash
 npm start
 ```
 
-8. Configure environment variables.
-9. Configure persistent database storage.
-10. Deploy the service.
+8. Add the environment variables.
+9. Deploy the service.
 
-### Persistent Storage
+## 🔗 API Routes
 
-SQLite database files must be stored on a persistent Render disk.
-
-If using a Render persistent disk, configure the database location to use the mounted disk path.
-
-Do not store production database files in temporary deployment storage.
-
-For PostgreSQL deployments, the backend must use a PostgreSQL-compatible database adapter.
-
----
-
-## Security Rules
-
-- Do not publish Discord bot tokens.
-- Do not commit `.env` files.
-- Use HTTPS in production.
-- Use strong passwords.
-- Keep APP_SECRET private.
-- Use official Discord bot applications.
-- Do not use personal user-account tokens.
-- Keep database backups secure.
-- Never expose secret values through API responses.
-
----
-
-## API Overview
-
-The frontend communicates with the backend using these API routes:
-
-| Endpoint | Method | Purpose |
+| Method | Endpoint | Purpose |
 |---|---|---|
-| `/api/health` | GET | Health check |
-| `/api/csrf` | GET | CSRF token |
-| `/api/login` | POST | Login |
-| `/api/me` | GET | Current session |
-| `/api/logout` | POST | Logout |
-| `/api/overview` | GET | Dashboard statistics |
-| `/api/bots` | GET | List bots |
-| `/api/bots` | POST | Add bot |
-| `/api/bots/:id/start` | POST | Start bot |
-| `/api/bots/:id/stop` | POST | Stop bot |
-| `/api/bots/:id` | DELETE | Delete bot |
-| `/api/logs` | GET | Activity logs |
-| `/api/settings` | GET | Read settings |
-| `/api/settings` | PUT | Update settings |
+| GET | `/health` | Health check |
+| GET | `/api/csrf-token` | CSRF token |
+| GET | `/auth/discord` | Start Discord login |
+| GET | `/auth/discord/callback` | OAuth callback |
+| GET | `/api/me` | Current user |
+| GET | `/api/dashboard` | Dashboard data |
+| GET | `/api/servers/:id` | Server details |
+| POST | `/api/logout` | Logout |
 
-All protected requests require an authenticated session and CSRF protection where applicable.
+## 🛡️ Security
 
----
+- HTTP-only session cookies
+- SameSite cookie protection
+- OAuth state validation
+- CSRF protection
+- Rate limiting
+- Helmet security headers
+- No passwords or Discord tokens in frontend responses
 
-## Current Implementation Scope
+## ⚠️ Development Status
 
-The current backend/frontend integration covers:
+The current source provides the authentication foundation and dashboard interface.
 
-- Authentication
-- Session management
-- Overview statistics
-- Encrypted bot-token storage
-- Basic bot lifecycle management
-- Activity logs
-- Settings
+Bot management, token management, reseller management, voice control, music playback, permissions and activity logs still require their own backend implementations.
 
-The following require additional backend routes, database models and service integrations before they can be considered operational:
-
-- Full Admin, Reseller and User account management
-- Individual token limits and assignments
-- Feature permission enforcement
-- Account expiry and hold management
-- Discord server and voice-channel management
-- Voice filters and audio processing
-- Music queue and playback
-- Text-to-speech announcements
-- Audio uploads and processing
-
-A frontend control alone does not implement these services.
-
----
-
-## Development Check
-
-Run:
-
-```bash
-npm run check
-```
-
-Start:
-
-```bash
-npm start
-```
-
-Check:
-
-```text
-/api/health
-```
-
----
-
-## Branding
+## 👑 Credits
 
 **HUKUM DASHBOARD**
 
 **BIG DADDY SYSTEM**
 
-Built for official Discord bot management.
+Built for Discord community management.
